@@ -39,19 +39,20 @@ These are the rows `configure` adds:
 
 ```toml
 [ui.sidebar.spaces]
-rows = [[{ token = "$project_head", bold = true }], [{ token = "$line_blocked", fg = "#c04a4a", dim = false }, { token = "$line_working", fg = "#b07a10", dim = false }, { token = "$line_done", fg = "#4c9a5a", dim = false }, { token = "$line_idle", dim = false }, { token = "$line_unknown", dim = true }], ["branch", "git_status"]]
+rows = [[{ token = "$project_head", bold = true }], [{ token = "$line_blocked", fg = "#c04a4a", bold = false, dim = false }, { token = "$line_working", fg = "#b07a10", bold = false, dim = false }, { token = "$line_done", fg = "#4c9a5a", bold = false, dim = false }, { token = "$line_idle", bold = true, dim = false }, { token = "$line_cool", bold = false, dim = false }, { token = "$line_cold", bold = false, dim = true }, { token = "$line_unknown", bold = false, dim = true }], ["branch", "git_status"]]
 
 [ui.sidebar.agents]
-rows = [[{ token = "$project_head", bold = true }], ["$space_head"], [{ token = "$line_blocked", fg = "#c04a4a", dim = false }, { token = "$line_working", fg = "#b07a10", dim = false }, { token = "$line_done", fg = "#4c9a5a", dim = false }, { token = "$line_idle", dim = false }, { token = "$line_unknown", dim = true }]]
+rows = [[{ token = "$project_head", bold = true }], ["$space_head"], [{ token = "$line_blocked", fg = "#c04a4a", bold = false, dim = false }, { token = "$line_working", fg = "#b07a10", bold = false, dim = false }, { token = "$line_done", fg = "#4c9a5a", bold = false, dim = false }, { token = "$line_idle", bold = true, dim = false }, { token = "$line_cool", bold = false, dim = false }, { token = "$line_cold", bold = false, dim = true }, { token = "$line_unknown", bold = false, dim = true }]]
 ```
 
 Each agent is one line: status mark, agent mark, name.
 
 - The status marks are Herdr's own, and follow its `status_indicators` setting (`dots` or `symbols`).
 - The name is the tab's name, or the agent's terminal title when the tab has only a number, or the agent's name.
-- Each state is drawn into a token of its own, so the whole line takes that state's colour: red for blocked, amber for working, green for done. Each reaches 3:1 contrast on both light and dark backgrounds. Idle lines keep Herdr's own colour, and unknown ones are dimmed.
+- Each state is drawn into a token of its own, so the whole line takes that state's colour: red for blocked, amber for working, green for done. Each reaches 3:1 contrast on both light and dark backgrounds. Unknown lines are dimmed.
+- Idle lines keep the colour Herdr gives custom tokens, which follows your theme, and fade in three steps by how long ago the agent last worked: bold under 15 minutes, plain up to 2 hours, then dimmed. Herdr doesn't report when an agent went idle, so marshal notes it, in a file in the plugin state directory so it survives a restart. An agent that was already idle when marshal started is placed from its Claude Code transcript, or shown plain until marshal sees it work.
 - A project spanning several workspaces lists each workspace under its heading. A workspace that matches no project is its own group.
-- In the Spaces panel each workspace line takes the colour of its most urgent agent (blocked, working, done, then idle).
+- In the Spaces panel each workspace line takes the colour of its most urgent agent (blocked, working, done, then the most recently active idle one).
 
 Agent marks are plain characters, so no icon font is needed: `§` Claude Code, `Λ` Codex, `π` Pi, `✦` Gemini, `◇` OpenCode, `▷` Cursor, `⊙` Copilot, `&` Amp, `κ` Kimi, `δ` Devin, and `*` for any other agent. Override one, or hide it with `""`, in `marshal.json`, keyed by Herdr's agent id (`herdr server agent-manifests` lists them):
 

@@ -24,6 +24,7 @@ export interface Tab {
 
 export interface Pane {
   pane_id: string;
+  terminal_id?: string;
   workspace_id: string;
   tab_id: string;
   cwd?: string | null;
@@ -31,6 +32,7 @@ export interface Pane {
   display_agent?: string | null;
   terminal_title_stripped?: string | null;
   agent_status?: Status;
+  agent_session?: { agent: string; kind: string; value: string } | null;
   tokens?: Record<string, string>;
 }
 
