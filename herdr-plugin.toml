@@ -14,54 +14,31 @@ command = ["node", "--experimental-strip-types", "bin/marshal.ts", "organize", "
 [[actions]]
 id = "organize"
 title = "Marshal: organize by project"
-description = "Order workspaces and the Agents panel by project, and draw project headings."
+description = "Order workspaces and the Agents panel by project, draw project headings, and keep them current."
 command = ["node", "--experimental-strip-types", "bin/marshal.ts", "organize"]
 
 [[actions]]
 id = "reset"
 title = "Marshal: release the Agents panel"
-description = "Clear marshal's Agents view and project tags. Workspace order is kept."
+description = "Stop redrawing, and clear marshal's Agents view and project tags. Workspace order is kept."
 command = ["node", "--experimental-strip-types", "bin/marshal.ts", "reset"]
 
+[[actions]]
+id = "restart"
+title = "Marshal: restart"
+description = "Restart the background redraw, for example after updating marshal."
+command = ["node", "--experimental-strip-types", "bin/marshal.ts", "restart"]
+
 # The flag is needed before Node 22.18, and Herdr may run an older Node than your shell does.
-# Tags die with the server, and the sidebar rows show nothing without them.
+# Tags die with the server, so each server start begins a new watcher, which redraws them.
 [[startup]]
-command = ["node", "--experimental-strip-types", "bin/marshal.ts", "organize"]
+command = ["node", "--experimental-strip-types", "bin/marshal.ts", "start"]
 
-# shortcut: one short-lived Node process per event; move to a resident subscriber if that gets noticeable.
-
+# Brings a watcher back if it has died. `--if-drawn` keeps these from undoing `reset`.
 [[events]]
 on = "workspace.created"
-command = ["node", "--experimental-strip-types", "bin/marshal.ts", "refresh"]
-
-[[events]]
-on = "workspace.closed"
-command = ["node", "--experimental-strip-types", "bin/marshal.ts", "refresh"]
-
-[[events]]
-on = "workspace.renamed"
-command = ["node", "--experimental-strip-types", "bin/marshal.ts", "refresh"]
-
-[[events]]
-on = "pane.created"
-command = ["node", "--experimental-strip-types", "bin/marshal.ts", "refresh"]
-
-[[events]]
-on = "pane.closed"
-command = ["node", "--experimental-strip-types", "bin/marshal.ts", "refresh"]
-
-[[events]]
-on = "pane.exited"
-command = ["node", "--experimental-strip-types", "bin/marshal.ts", "refresh"]
-
-[[events]]
-on = "pane.moved"
-command = ["node", "--experimental-strip-types", "bin/marshal.ts", "refresh"]
+command = ["node", "--experimental-strip-types", "bin/marshal.ts", "start", "--if-drawn"]
 
 [[events]]
 on = "pane.agent_detected"
-command = ["node", "--experimental-strip-types", "bin/marshal.ts", "refresh"]
-
-[[events]]
-on = "pane.agent_status_changed"
-command = ["node", "--experimental-strip-types", "bin/marshal.ts", "refresh"]
+command = ["node", "--experimental-strip-types", "bin/marshal.ts", "start", "--if-drawn"]
