@@ -1,24 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 
-import type { Pane, Status, Workspace } from './herdr.ts';
-
-// Herdr's "dots" indicators. Working, blocked and done differ only by color there, and a color rule can
-// only match text, so each carries its own zero-width character for the README's rules to find.
-const ICONS: Record<Status, string> = {
-  idle: '○',
-  working: '●\u200c',
-  blocked: '●\u200d',
-  done: '●\u2063',
-  unknown: '·',
-};
-
-// One token for the whole line, so Herdr has no neighbours to put a "·" between. It indents the row
-// under a heading by itself; other entries carry the indent here, behind a zero-width space that
-// stops Herdr trimming it.
-export function line(status: Status | undefined, name: string, underHeading: boolean) {
-  return `${underHeading ? '' : '\u200b  '}${ICONS[status ?? 'unknown'] ?? ICONS.unknown} ${name}`;
-}
+import type { Pane, Workspace } from './herdr.ts';
 
 export interface Project {
   name: string;
@@ -36,9 +19,14 @@ export interface Row {
 const expand = (p: string) => path.resolve(p.replace(/^~(?=$|\/)/, os.homedir()));
 const strings = (v: unknown) => Array.isArray(v) && v.every((s) => typeof s === 'string' && s);
 
+export interface Config {
+  projects: Project[];
+  agents: Record<string, string>;
+}
+
 // The config is parsed JSON, so it stays unknown until checked here.
-function validate(config: unknown): Project[] {
-  const projects = (config as { projects?: unknown } | null)?.projects;
+export function readConfig(config: unknown): Config {
+  const { projects, agents = {} } = (config ?? {}) as { projects?: unknown; agents?: unknown };
   if (!Array.isArray(projects)) throw new Error('config needs a "projects" array');
   for (const p of projects) {
     if (typeof p?.name !== 'string' || !p.name) throw new Error('every project needs a "name"');
@@ -47,7 +35,11 @@ function validate(config: unknown): Project[] {
     if (p.labels !== undefined && !strings(p.labels)) throw new Error(`${p.name}: "labels" must be a list of strings`);
     if (!p.root && !p.labels?.length) throw new Error(`${p.name}: needs a "root" or "labels"`);
   }
-  return projects;
+  if (typeof agents !== 'object' || agents === null || Array.isArray(agents)) throw new Error('"agents" must be an object');
+  for (const [agent, mark] of Object.entries(agents))
+    if (typeof mark !== 'string' || [...mark].length > 1)
+      throw new Error(`agents.${agent}: a mark must be one character, or "" to hide it`);
+  return { projects, agents: agents as Record<string, string> };
 }
 
 // `*` is the only wildcard.
@@ -80,8 +72,7 @@ function match(projects: Project[], workspace: Workspace, panes: Pane[]) {
 }
 
 // Projects in config order, unmatched last; ties keep Herdr's current order.
-export function plan(config: unknown, workspaces: Workspace[], panes: Pane[]) {
-  const projects = validate(config);
+export function plan(projects: Project[], workspaces: Workspace[], panes: Pane[]) {
   const rows = workspaces.map((workspace): Row => {
     const project = match(projects, workspace, panes);
     return {
@@ -93,20 +84,4 @@ export function plan(config: unknown, workspaces: Workspace[], panes: Pane[]) {
   });
   const ordered = [...rows].sort((a, b) => a.rank - b.rank);
   return { rows: ordered, moved: ordered.some((row, i) => row !== rows[i]) };
-}
-
-// Herdr has no group object, so the first row of each project carries its heading.
-// The Agents panel lists only panes running an agent, so its headings are placed separately.
-export function headings(rows: Row[], panes: Pane[]) {
-  const spaces = new Map<string, string>();
-  const agents = new Map<string, string>();
-  let lastSpace: string | undefined;
-  let lastAgent: string | undefined;
-  for (const row of rows) {
-    const name = row.project ?? 'other';
-    if (name !== lastSpace) spaces.set(row.id, (lastSpace = name));
-    const first = panes.find((p) => p.workspace_id === row.id && p.agent);
-    if (first && name !== lastAgent) agents.set(first.pane_id, (lastAgent = name));
-  }
-  return { spaces, agents };
 }

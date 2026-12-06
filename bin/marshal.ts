@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { call, subscribe, type Pane, type Status, type Workspace } from '../lib/herdr.ts';
-import { headings, line, plan } from '../lib/plan.ts';
+import { blank, draw, drawn, indicators, type Tokens } from '../lib/draw.ts';
+import { call, subscribe, type Pane, type Tab, type Workspace } from '../lib/herdr.ts';
+import { plan, readConfig } from '../lib/plan.ts';
 import { acquire, holder, lockFile, release, unchanged, watch } from '../lib/watch.ts';
 
 const USAGE =
@@ -13,30 +15,30 @@ const USAGE =
 // A plugin-owned view is cleared when the plugin is disabled or unlinked:
 // https://github.com/herdrdev/herdr/blob/v0.9.5/docs/next/website/src/content/docs/socket-api.mdx?plain=1#L431
 const SOURCE = `plugin:${process.env.HERDR_PLUGIN_ID ?? 'asap.herdr-marshal'}`;
-const CLEAR = { project_head: null, project_row: null };
+// https://github.com/herdrdev/herdr/blob/v0.9.5/docs/next/website/src/content/docs/configuration.mdx?plain=1#L596
+const HERDR_CONFIG = process.env.HERDR_CONFIG_PATH ?? path.join(os.homedir(), '.config/herdr/config.toml');
 
-type Tokens = { project_head: string | null; project_row: string | null };
-interface Draw {
-  space(workspaceId: string): Tokens;
-  agent(pane: Pane): Tokens;
+interface Drawing {
+  spaces: Map<string, Tokens>;
+  agents: Map<string, Tokens>;
 }
 // Something can close between the snapshot and the write; that must not stop the other rows.
 function ignoreClosed(error: Error) {
   if (!/not found/i.test(error.message)) throw error;
 }
 
-// A null project clears a tag left over from an earlier run. `seq` is when the snapshot was taken, so
-// a slower, older run cannot overwrite a newer one. Returns how many reports were sent.
-async function tag(seq: number, workspaces: Workspace[], projects: Map<string, string | null>, panes: Pane[], draw?: Draw) {
+// Anything not drawn is cleared, including what an earlier run left behind. `seq` is when the snapshot was taken,
+// so a slower, older run cannot overwrite a newer one. Returns how many reports were sent.
+async function tag(seq: number, workspaces: Workspace[], panes: Pane[], drawing?: Drawing) {
   let writes = 0;
   for (const { workspace_id, tokens: current } of workspaces) {
-    const tokens = { project: projects.get(workspace_id) ?? null, ...(draw?.space(workspace_id) ?? CLEAR) };
+    const tokens = drawing?.spaces.get(workspace_id) ?? blank();
     if (unchanged(current, tokens)) continue;
     await call('workspace.report_metadata', { workspace_id, source: SOURCE, seq, tokens }).catch(ignoreClosed);
     writes++;
   }
   for (const pane of panes) {
-    const tokens = { project: projects.get(pane.workspace_id) ?? null, ...(draw?.agent(pane) ?? CLEAR) };
+    const tokens = drawing?.agents.get(pane.pane_id) ?? blank();
     if (unchanged(pane.tokens, tokens)) continue;
     await call('pane.report_metadata', { pane_id: pane.pane_id, source: SOURCE, seq, tokens }).catch(ignoreClosed);
     writes++;
@@ -46,8 +48,17 @@ async function tag(seq: number, workspaces: Workspace[], projects: Map<string, s
 
 async function snapshot() {
   const { workspaces } = await call<{ workspaces: Workspace[] }>('workspace.list');
+  const { tabs } = await call<{ tabs: Tab[] }>('tab.list');
   const { panes } = await call<{ panes: Pane[] }>('pane.list');
-  return { workspaces, panes };
+  return { workspaces, tabs, panes };
+}
+
+function readIndicators() {
+  try {
+    return indicators(fs.readFileSync(HERDR_CONFIG, 'utf8'));
+  } catch {
+    return indicators('');
+  }
 }
 
 // The Agents panel then follows the project order of the workspaces.
@@ -65,7 +76,7 @@ async function reset() {
   // A disabled or unlinked plugin's view is already gone, and Herdr refuses to clear it.
   await call('agent.view.clear', { source: SOURCE }).catch((error: Error) => console.log(error.message));
   const { workspaces, panes } = await snapshot();
-  await tag(Date.now(), workspaces, new Map(), panes);
+  await tag(Date.now(), workspaces, panes);
   console.log('agents panel released and tags cleared; workspace order kept');
   console.log('remove the marshal sidebar rows from config.toml, or names stay blank');
 }
@@ -78,28 +89,20 @@ function configFile() {
   return path.join(dir, 'marshal.json');
 }
 
-// Draws the sidebar and orders workspaces by project. The config is read on every pass, so edits apply on the next one.
+// Draws the sidebar and orders workspaces by project. Both configs are read on every pass, so edits apply on the next one.
 async function organize(file: string, { dryRun = false, print = true } = {}) {
   const seq = Date.now();
-  const config: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const { workspaces, panes } = await snapshot();
-  const { rows, moved } = plan(config, workspaces, panes);
+  const config = readConfig(JSON.parse(fs.readFileSync(file, 'utf8')));
+  const { workspaces, tabs, panes } = await snapshot();
+  const { rows, moved } = plan(config.projects, workspaces, panes);
   if (print) {
     for (const row of rows) console.log(`${(row.project ?? '-').padEnd(20)} ${row.id.padEnd(6)} ${row.label}`);
     console.log(moved ? 'order: changes' : 'order: unchanged');
   }
   if (dryRun) return { panes, changes: 0 };
 
-  const heads = headings(rows, panes);
-  const byId = new Map(workspaces.map((w) => [w.workspace_id, w]));
-  const draw = (head: string | undefined, status: Status | undefined, id: string): Tokens => ({
-    project_head: head ?? null,
-    project_row: line(status, byId.get(id)?.label ?? id, head !== undefined),
-  });
-  let changes = await tag(seq, workspaces, new Map(rows.map((row) => [row.id, row.project])), panes, {
-    space: (id) => draw(heads.spaces.get(id), byId.get(id)?.agent_status, id),
-    agent: (pane) => draw(heads.agents.get(pane.pane_id), pane.agent_status, pane.workspace_id),
-  });
+  const look = { indicators: readIndicators(), agents: config.agents };
+  let changes = await tag(seq, workspaces, panes, draw(rows, workspaces, tabs, panes, look));
   if (moved) {
     await call('workspace.move_block', { workspace_ids: rows.map((row) => row.id) });
     changes++;
@@ -135,7 +138,7 @@ async function start(ifDrawn: boolean, file?: string) {
   if (holder(lock) !== null) return;
   if (ifDrawn) {
     const { workspaces } = await call<{ workspaces: Workspace[] }>('workspace.list');
-    if (!workspaces.some((w) => w.tokens?.project_row)) return;
+    if (!workspaces.some((w) => drawn(w.tokens))) return;
   }
   fs.mkdirSync(path.dirname(lock), { recursive: true });
   const out = fs.openSync(lock.replace(/\.pid$/, '.log'), 'w');
