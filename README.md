@@ -9,7 +9,7 @@ Status: early. `organize`, project headings and a background redraw work; see [i
 ## Plan
 
 1. `organize` (with `--dry-run`): match workspaces to projects, then reorder, tag and draw them. Never closes or creates anything.
-2. `up <project>`: create only the missing workspaces and panes.
+2. `up <project>` (with `--dry-run`): create only the missing workspaces, tabs and panes.
 3. A popup project picker: the `pick` action.
 
 Projects are defined by `name`, `root` (longest match wins) and optional `labels` (which beat `root`).
@@ -60,7 +60,25 @@ Agent marks are plain characters, so no icon font is needed: `§` Claude Code, `
 { "agents": { "claude": "C", "codex": "" }, "projects": [] }
 ```
 
-The `pick` action (`Marshal: go to a project`) opens a popup listing your projects in sidebar order, each with the mark of its most urgent agent. Type to filter by project or workspace name, move with ↑↓, press enter to focus the project's first workspace, or esc to close. To open it with a key, add this to `config.toml` (any free key will do):
+`up <project>` opens what a project's `up` list describes and isn't open yet. Workspaces and tabs are found by name, ignoring case; a tab with fewer panes than listed gets the rest, split to the right. It never closes or renames anything open. Each pane's command is typed into its shell once the shell has drawn its prompt, and `""` leaves a plain shell. A workspace's `cwd` is relative to the project's `root`.
+
+```json
+{
+  "name": "api",
+  "root": "~/code/api",
+  "up": [
+    { "label": "api", "tabs": [{ "label": "agent", "panes": ["claude"] }, { "label": "dev", "panes": ["npm run dev", ""] }] },
+    { "label": "api docs", "cwd": "docs" }
+  ]
+}
+```
+
+```sh
+node --experimental-strip-types bin/marshal.ts up api --dry-run
+node --experimental-strip-types bin/marshal.ts up api
+```
+
+The `pick` action (`Marshal: go to a project`) opens a popup listing your projects in sidebar order, each with the mark of its most urgent agent. Type to filter by project or workspace name, move with ↑↓, press enter to focus the project's first workspace, or esc to close. Projects with an `up` list and nothing open are listed last; choosing one runs `up` and then focuses it. To open it with a key, add this to `config.toml` (any free key will do):
 
 ```toml
 [[keys.command]]
