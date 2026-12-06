@@ -52,6 +52,7 @@ export const KEYS = ['project', 'project_head', 'space_head', ...STATES.map(line
 export const blank = (): Tokens => Object.fromEntries(KEYS.map((key) => [key, null]));
 export const drawn = (tokens: Record<string, string> | undefined) => STATES.some((s) => tokens?.[lineKey(s)]);
 
+export const statusMark = (value: Status, indicators: Indicators) => MARKS[indicators][value];
 const status = (value: Status | undefined): Status => (value && value in MARKS.dots ? value : 'unknown');
 const mark = (shade: Shade, look: Look) => MARKS[look.indicators][shade === 'cool' || shade === 'cold' ? 'idle' : shade];
 

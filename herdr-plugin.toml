@@ -18,6 +18,12 @@ description = "Stop marshal, release the Agents panel, and remove its rows from 
 command = ["node", "--experimental-strip-types", "bin/marshal.ts", "unconfigure"]
 
 [[actions]]
+id = "pick"
+title = "Marshal: go to a project"
+description = "Open a list of projects and focus the one you choose."
+command = ["node", "--experimental-strip-types", "bin/marshal.ts", "pick", "--open"]
+
+[[actions]]
 id = "preview"
 title = "Marshal: preview project order"
 description = "Print what organize would change. Changes nothing."
@@ -40,6 +46,14 @@ id = "restart"
 title = "Marshal: restart"
 description = "Restart the background redraw, for example after updating marshal."
 command = ["node", "--experimental-strip-types", "bin/marshal.ts", "restart"]
+
+[[panes]]
+id = "picker"
+title = "Marshal: projects"
+placement = "popup"
+width = 60
+height = 20
+command = ["node", "--experimental-strip-types", "bin/marshal.ts", "pick"]
 
 # The flag is needed before Node 22.18, and Herdr may run an older Node than your shell does.
 # Tags die with the server, so each server start begins a new watcher, which redraws them, unless unconfigure ran.
