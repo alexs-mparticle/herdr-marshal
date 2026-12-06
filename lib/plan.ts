@@ -15,6 +15,8 @@ export interface Row {
   label: string;
   project: string | null;
   rank: number;
+  // Herdr draws this one under its repository's main checkout, indented.
+  nested?: boolean;
 }
 
 // Herdr reports a pane's folder with symlinks resolved but a worktree's repo root as given, so both sides of a
@@ -82,17 +84,45 @@ function match(projects: Project[], workspace: Workspace, panes: Pane[]) {
   return best;
 }
 
-// Projects in config order, unmatched last; ties keep Herdr's current order.
+// When a repository's main checkout and a linked worktree are both open, Herdr's Spaces panel draws the main one
+// where the first of them sits, with the linked ones under it. Marshal orders them the same way, so a project
+// heading lands on the main checkout and the Agents panel agrees.
+// https://github.com/herdrdev/herdr/blob/v0.9.5/src/client/shell/sidebar.rs#L458-L552
+function herdrOrder(workspaces: Workspace[]) {
+  const linked = (w: Workspace) => w.worktree?.is_linked_worktree === true;
+  const members = new Map<string, Workspace[]>();
+  for (const w of workspaces) {
+    const key = w.worktree?.repo_key;
+    if (key) members.set(key, [...(members.get(key) ?? []), w]);
+  }
+  const nested = new Set([...members].filter(([, ws]) => ws.some(linked) && ws.some((w) => !linked(w))).map(([key]) => key));
+  const order: { workspace: Workspace; nested: boolean }[] = [];
+  const placed = new Set<string>();
+  for (const workspace of workspaces) {
+    const key = workspace.worktree?.repo_key;
+    if (!key || !nested.has(key)) order.push({ workspace, nested: false });
+    else if (!placed.has(key)) {
+      placed.add(key);
+      const group = members.get(key)!;
+      for (const w of group.filter((w) => !linked(w))) order.push({ workspace: w, nested: false });
+      for (const w of group.filter(linked)) order.push({ workspace: w, nested: true });
+    }
+  }
+  return order;
+}
+
+// Projects in config order, unmatched last; ties keep the order Herdr draws.
 export function plan(projects: Project[], workspaces: Workspace[], panes: Pane[]) {
-  const rows = workspaces.map((workspace): Row => {
+  const rows = herdrOrder(workspaces).map(({ workspace, nested }): Row => {
     const project = match(projects, workspace, panes);
     return {
       id: workspace.workspace_id,
       label: workspace.label,
       project: project?.name ?? null,
       rank: project ? projects.indexOf(project) : projects.length,
+      nested,
     };
   });
-  const ordered = [...rows].sort((a, b) => a.rank - b.rank);
-  return { rows: ordered, moved: ordered.some((row, i) => row !== rows[i]) };
+  const ordered = rows.sort((a, b) => a.rank - b.rank);
+  return { rows: ordered, moved: ordered.some((row, i) => row.id !== workspaces[i].workspace_id) };
 }
