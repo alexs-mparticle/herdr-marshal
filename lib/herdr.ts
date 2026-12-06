@@ -16,12 +16,20 @@ export interface Workspace {
   worktree?: { repo_root: string } | null;
 }
 
+export interface Tab {
+  tab_id: string;
+  label: string;
+  number: number;
+}
+
 export interface Pane {
   pane_id: string;
   workspace_id: string;
   tab_id: string;
   cwd?: string | null;
   agent?: string | null;
+  display_agent?: string | null;
+  terminal_title_stripped?: string | null;
   agent_status?: Status;
   tokens?: Record<string, string>;
 }
