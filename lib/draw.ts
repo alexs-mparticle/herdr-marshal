@@ -1,13 +1,16 @@
 // What marshal writes into the sidebar: one heading or one line per token, each state in a token of its own.
 
 import type { Pane, Status, Tab, Workspace } from './herdr.ts';
+import type { Tier } from './idle.ts';
 import type { Row } from './plan.ts';
 
 export type Indicators = 'dots' | 'symbols';
 export type Tokens = Record<string, string | null>;
 
-// Most urgent first: a workspace line takes the first of these that any of its agents is in.
-const STATES = ['blocked', 'working', 'done', 'idle', 'unknown'] as const satisfies Status[];
+// Most urgent first: a workspace line takes the first of these that any of its agents is in. Idle agents are split
+// into tiers by how long ago they last worked.
+const STATES = ['blocked', 'working', 'done', 'idle', 'cool', 'cold', 'unknown'] as const;
+type Shade = (typeof STATES)[number];
 
 // Herdr's own marks: https://github.com/herdrdev/herdr/blob/v0.9.5/src/client/shell.rs#L178-L197
 const MARKS: Record<Indicators, Record<Status, string>> = {
@@ -15,14 +18,17 @@ const MARKS: Record<Indicators, Record<Status, string>> = {
   symbols: { blocked: '×', working: '◐', done: '✓', idle: '○', unknown: '·' },
 };
 
-// Every colour reaches 3:1 contrast on both Catppuccin Latte (#eff1f5) and Mocha (#1e1e2e). Idle keeps the theme's
-// own text colour. `dim = false` is explicit because an omitted field keeps whatever Herdr styles that row with.
-const STYLES: Record<Status, string> = {
-  blocked: 'fg = "#c04a4a", dim = false',
-  working: 'fg = "#b07a10", dim = false',
-  done: 'fg = "#4c9a5a", dim = false',
-  idle: 'dim = false',
-  unknown: 'dim = true',
+// Every colour reaches 3:1 contrast on both Catppuccin Latte (#eff1f5) and Mocha (#1e1e2e). Idle tiers keep the
+// colour Herdr gives custom tokens, which follows the theme but is already its muted one, so they step down through
+// bold, plain and dim. Fields are explicit because an omitted one keeps whatever Herdr styles that row with.
+const STYLES: Record<Shade, string> = {
+  blocked: 'fg = "#c04a4a", bold = false, dim = false',
+  working: 'fg = "#b07a10", bold = false, dim = false',
+  done: 'fg = "#4c9a5a", bold = false, dim = false',
+  idle: 'bold = true, dim = false',
+  cool: 'bold = false, dim = false',
+  cold: 'bold = false, dim = true',
+  unknown: 'bold = false, dim = true',
 };
 
 // Plain characters, so no icon font is needed. Keys are Herdr's agent ids (`herdr server agent-manifests`).
@@ -40,13 +46,14 @@ const AGENT_MARKS: Record<string, string> = {
 };
 const OTHER_AGENT = '*';
 
-const lineKey = (status: Status) => `line_${status}`;
+const lineKey = (shade: Shade) => `line_${shade}`;
 export const KEYS = ['project', 'project_head', 'space_head', ...STATES.map(lineKey)];
 
 export const blank = (): Tokens => Object.fromEntries(KEYS.map((key) => [key, null]));
 export const drawn = (tokens: Record<string, string> | undefined) => STATES.some((s) => tokens?.[lineKey(s)]);
 
-const state = (status: Status | undefined): Status => (status && status in MARKS.dots ? status : 'unknown');
+const status = (value: Status | undefined): Status => (value && value in MARKS.dots ? value : 'unknown');
+const mark = (shade: Shade, look: Look) => MARKS[look.indicators][shade === 'cool' || shade === 'cold' ? 'idle' : shade];
 
 // The rows marshal draws into. A row of line tokens shows the one that has a value, without separators, because
 // Herdr drops missing values along with theirs.
@@ -79,15 +86,21 @@ function name(pane: Pane, tab: Tab | undefined) {
 export interface Look {
   indicators: Indicators;
   agents: Record<string, string>;
+  idle(pane: Pane): Tier;
 }
+
+const shade = (pane: Pane, look: Look): Shade => {
+  const value = status(pane.agent_status);
+  return value === 'idle' ? look.idle(pane) : value;
+};
 
 // `""` in the user's map hides the mark.
 const agentMark = (agent: string, look: Look) => look.agents[agent] ?? AGENT_MARKS[agent] ?? OTHER_AGENT;
 
-function line(status: Status, text: string, look: Look, depth: number, firstRow: boolean, mark = '') {
+function line(shade: Shade, text: string, look: Look, depth: number, firstRow: boolean, agent = '') {
   const tokens: Tokens = {};
   for (const s of STATES) tokens[lineKey(s)] = null;
-  tokens[lineKey(status)] = `${indent(depth, firstRow)}${MARKS[look.indicators][status]} ${mark ? `${mark} ` : ''}${text}`;
+  tokens[lineKey(shade)] = `${indent(depth, firstRow)}${mark(shade, look)} ${agent ? `${agent} ` : ''}${text}`;
   return tokens;
 }
 
@@ -115,11 +128,13 @@ export function draw(rows: Row[], workspaces: Workspace[], tabs: Tab[], panes: P
 
   for (const group of groups) {
     group.rows.forEach((row, i) => {
-      const own = agentsIn(row.id).map((p) => state(p.agent_status));
-      const status = STATES.find((s) => own.includes(s)) ?? state(workspace.get(row.id)?.agent_status);
+      // A workspace with no agents has nothing to time, so its idle sits in the middle tier.
+      const own = agentsIn(row.id).map((p) => shade(p, look));
+      const herdr = status(workspace.get(row.id)?.agent_status);
+      const worst = STATES.find((s) => own.includes(s)) ?? (herdr === 'idle' ? 'cool' : herdr);
       const head = group.project !== null && i === 0 ? group.project : null;
       const depth = group.project === null ? 0 : 1;
-      const text = line(status, row.label, look, depth, !head);
+      const text = line(worst, row.label, look, depth, !head);
       spaces.set(row.id, { ...blank(), project: row.project, project_head: head, ...text });
     });
 
@@ -131,8 +146,8 @@ export function draw(rows: Row[], workspaces: Workspace[], tabs: Tab[], panes: P
         const projectHead = w === 0 && i === 0 ? (group.project ?? row.label) : null;
         const spaceHead = nested && i === 0 ? `${indent(1, !projectHead)}${row.label}` : null;
         const firstRow = !projectHead && !spaceHead;
-        const mark = agentMark(pane.agent!, look);
-        const text = line(state(pane.agent_status), name(pane, tab.get(pane.tab_id)), look, nested ? 2 : 1, firstRow, mark);
+        const agent = agentMark(pane.agent!, look);
+        const text = line(shade(pane, look), name(pane, tab.get(pane.tab_id)), look, nested ? 2 : 1, firstRow, agent);
         Object.assign(agents.get(pane.pane_id)!, { project_head: projectHead, space_head: spaceHead, ...text });
       });
     });

@@ -43,13 +43,17 @@ export function unchanged(current: Record<string, string> | undefined, wanted: R
   return Object.entries(wanted).every(([key, value]) => current?.[key] === stored(value));
 }
 
-// One watcher per Herdr server. Named sessions share the plugin's state directory, so the file is keyed by socket.
-export function lockFile() {
+// Named sessions share the plugin's state directory, so each server's files are keyed by its socket.
+export function stateFile(name: string) {
   const dir =
     process.env.HERDR_PLUGIN_STATE_DIR ?? path.join(os.homedir(), '.local/state/herdr/plugins/asap.herdr-marshal');
   const server = createHash('sha256').update(socketPath()).digest('hex').slice(0, 12);
-  return path.join(dir, `watch-${server}.pid`);
+  const { name: base, ext } = path.parse(name);
+  return path.join(dir, `${base}-${server}${ext}`);
 }
+
+// One watcher per Herdr server.
+export const lockFile = () => stateFile('watch.pid');
 
 export function holder(file: string) {
   let pid: number;
