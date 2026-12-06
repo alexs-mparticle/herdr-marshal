@@ -22,18 +22,20 @@ Needs Herdr 0.9.3+ and Node 22.6+ (it runs the TypeScript directly, with no buil
 herdr plugin link .
 cp examples/marshal.json "$(herdr plugin config-dir asap.herdr-marshal)/marshal.json"   # then edit it
 node --experimental-strip-types bin/marshal.ts organize --dry-run
-node --experimental-strip-types bin/marshal.ts organize
+node --experimental-strip-types bin/marshal.ts configure
 ```
 
-The same two commands are the `preview` and `organize` plugin actions. Marshal reads `marshal.json` from the plugin config directory, or from `--config <file>`.
+The same two commands are the `preview` and `configure` plugin actions. Marshal reads `marshal.json` from the plugin config directory, or from `--config <file>`.
+
+`configure` adds marshal's rows to Herdr's `config.toml` as one marked block, after saving the previous file as `config.toml.marshal-backup`. Herdr checks the edited file before it replaces the old one, and the server reloads it. Then marshal draws the sidebar and keeps it current. If `config.toml` already sets sidebar rows, for example from another sidebar plugin, `configure` stops and says where; remove them first, or run that plugin's own unconfigure.
 
 - Projects are listed in config order; unmatched workspaces go last.
 - A label match beats a folder match. `*` is the only wildcard, and case is ignored.
 - A worktree workspace is matched by its repository's folder, others by the active tab's first pane.
 - `organize` never creates or closes anything.
-- `organize` also sorts the Agents panel by that order. This replaces Herdr's own Agents sort until you run `reset`, or disable or unlink the plugin.
+- `organize` also sorts the Agents panel by that order. This replaces Herdr's own Agents sort until you run `unconfigure`, or disable or unlink the plugin.
 
-Headings and lines need these rows in Herdr's `config.toml`, followed by `herdr server reload-config`:
+These are the rows `configure` adds:
 
 ```toml
 [ui.sidebar.spaces]
@@ -57,10 +59,10 @@ Agent marks are plain characters, so no icon font is needed: `§` Claude Code, `
 { "agents": { "claude": "C", "codex": "" }, "projects": [] }
 ```
 
-With the plugin linked, a background process (`marshal.ts watch`) keeps the lines current. The startup hook and `organize` start it, and the `restart` action restarts it after an update. It sleeps until Herdr reports a change to a workspace, tab, pane or agent status, wakes once a minute regardless (which is when a changed terminal title shows), and writes only the tokens whose values changed. It rereads `marshal.json` on every pass and exits when the Herdr server stops. One runs per Herdr server; its log is next to its lock file in the plugin state directory.
+With the plugin linked, a background process (`marshal.ts watch`) keeps the lines current. `configure` and `organize` start it, so does the startup hook while marshal's rows are in `config.toml`, and the `restart` action restarts it after an update. It sleeps until Herdr reports a change to a workspace, tab, pane or agent status, wakes once a minute regardless (which is when a changed terminal title shows), and writes only the tokens whose values changed. It rereads `marshal.json` on every pass and exits when the Herdr server stops. One runs per Herdr server; its log is next to its lock file in the plugin state directory.
 
 Measured on macOS with Node 24: 0.03% CPU and 51 MB of memory while idle. A redraw reads the workspace, tab and pane lists; reading the workspace and pane lists took about 0.2 s on a 47-pane session with other plugins attached.
 
-**These rows show no names unless marshal has drawn them.** To stop using marshal, run `reset` (which also stops the background process), remove the rows from `config.toml`, run `herdr server reload-config`, then disable or unlink the plugin. Disabling or unlinking alone restores Herdr's own Agents sort but leaves the rows blank.
+**Run `unconfigure` before you disable or uninstall marshal.** Its rows show no names unless marshal draws them. `unconfigure` stops the background process, releases the Agents panel, clears marshal's tags and removes its block from `config.toml`, so Herdr's own rows come back. Workspace order is kept. Disabling or unlinking alone restores Herdr's Agents sort but leaves the rows blank.
 
 Develop: `npm install`, then `npm test` and `npm run typecheck`.
