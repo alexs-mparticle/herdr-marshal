@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -16,7 +17,15 @@ export interface Row {
   rank: number;
 }
 
-const expand = (p: string) => path.resolve(p.replace(/^~(?=$|\/)/, os.homedir()));
+// Herdr reports a pane's real folder, so a root under a symlink (macOS's /tmp, for one) is resolved to match.
+function expand(root: string) {
+  const resolved = path.resolve(root.replace(/^~(?=$|\/)/, os.homedir()));
+  try {
+    return fs.realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+}
 const strings = (v: unknown) => Array.isArray(v) && v.every((s) => typeof s === 'string' && s);
 
 export interface Config {
@@ -42,10 +51,10 @@ export function readConfig(config: unknown): Config {
   return { projects, agents: agents as Record<string, string> };
 }
 
-// `*` is the only wildcard.
+// `*` is the only wildcard, and case is ignored.
 function labelMatches(pattern: string, label: string) {
   const source = pattern.split('*').map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*');
-  return new RegExp(`^${source}$`).test(label);
+  return new RegExp(`^${source}$`, 'i').test(label);
 }
 
 // A worktree belongs to its repo; otherwise use where the active tab's first pane started.

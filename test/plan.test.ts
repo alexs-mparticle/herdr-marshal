@@ -1,4 +1,7 @@
 import assert from 'node:assert';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 
 import type { Pane, Workspace } from '../lib/herdr.ts';
@@ -59,4 +62,19 @@ test('rejects bad config', () => {
   ])
     assert.throws(() => readConfig(bad));
   assert.deepStrictEqual(readConfig({ projects: [ok], agents: { claude: '', codex: 'é' } }).agents, { claude: '', codex: 'é' });
+});
+
+test('labels ignore case, and a root under a symlink matches the real folder', () => {
+  const real = fs.mkdtempSync(path.join(os.tmpdir(), 'marshal-'));
+  const link = `${real}-link`;
+  fs.symlinkSync(real, link);
+  const projects = [
+    { name: 'linked', root: link },
+    { name: 'labelled', labels: ['beta*'] },
+  ];
+  const { rows } = plan(projects, [workspace('a', 'BETA web'), workspace('b', 'x')], [pane('b', fs.realpathSync(real))]);
+  assert.deepStrictEqual(
+    rows.map((r) => [r.id, r.project]),
+    [['b', 'linked'], ['a', 'labelled']],
+  );
 });

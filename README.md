@@ -28,7 +28,7 @@ node --experimental-strip-types bin/marshal.ts organize
 The same two commands are the `preview` and `organize` plugin actions. Marshal reads `marshal.json` from the plugin config directory, or from `--config <file>`.
 
 - Projects are listed in config order; unmatched workspaces go last.
-- A label match beats a folder match. `*` is the only wildcard.
+- A label match beats a folder match. `*` is the only wildcard, and case is ignored.
 - A worktree workspace is matched by its repository's folder, others by the active tab's first pane.
 - `organize` never creates or closes anything.
 - `organize` also sorts the Agents panel by that order. This replaces Herdr's own Agents sort until you run `reset`, or disable or unlink the plugin.
