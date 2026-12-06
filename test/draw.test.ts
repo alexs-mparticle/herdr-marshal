@@ -9,7 +9,7 @@ import type { Row } from '../lib/plan.ts';
 const Z = '​';
 const row = (id: string, project: string | null): Row => ({ id, label: id, project, rank: 0 });
 const workspace = (id: string, agent_status?: Status): Workspace => ({ workspace_id: id, label: id, active_tab_id: `${id}:t1`, agent_status });
-const tab = (id: string, number: number, label = String(number)): Tab => ({ tab_id: id, number, label });
+const tab = (id: string, number: number, label = String(number)): Tab => ({ tab_id: id, workspace_id: id.split(':')[0], number, label });
 const pane = (id: string, tab_id: string, agent: string | null, agent_status?: Status, extra?: Partial<Pane>): Pane => ({
   pane_id: id,
   workspace_id: tab_id.split(':')[0],
