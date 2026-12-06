@@ -72,9 +72,10 @@ test('labels ignore case, and a root under a symlink matches the real folder', (
     { name: 'linked', root: link },
     { name: 'labelled', labels: ['beta*'] },
   ];
-  const { rows } = plan(projects, [workspace('a', 'BETA web'), workspace('b', 'x')], [pane('b', fs.realpathSync(real))]);
+  const tree = workspace('c', 'tree', { worktree: { repo_root: link } });
+  const { rows } = plan(projects, [workspace('a', 'BETA web'), workspace('b', 'x'), tree], [pane('b', fs.realpathSync(real))]);
   assert.deepStrictEqual(
     rows.map((r) => [r.id, r.project]),
-    [['b', 'linked'], ['a', 'labelled']],
+    [['b', 'linked'], ['c', 'linked'], ['a', 'labelled']],
   );
 });

@@ -17,9 +17,10 @@ export interface Row {
   rank: number;
 }
 
-// Herdr reports a pane's real folder, so a root under a symlink (macOS's /tmp, for one) is resolved to match.
-function expand(root: string) {
-  const resolved = path.resolve(root.replace(/^~(?=$|\/)/, os.homedir()));
+// Herdr reports a pane's folder with symlinks resolved but a worktree's repo root as given, so both sides of a
+// comparison are resolved (macOS's /tmp is a symlink, for one). A folder that doesn't exist is used as written.
+function real(folder: string) {
+  const resolved = path.resolve(folder.replace(/^~(?=$|\/)/, os.homedir()));
   try {
     return fs.realpathSync(resolved);
   } catch {
@@ -67,13 +68,14 @@ function directory(workspace: Workspace, panes: Pane[]) {
 function match(projects: Project[], workspace: Workspace, panes: Pane[]) {
   const byLabel = projects.find((p) => p.labels?.some((l) => labelMatches(l, workspace.label)));
   if (byLabel) return byLabel;
-  const dir = directory(workspace, panes);
-  if (!dir) return null;
+  const found = directory(workspace, panes);
+  if (!found) return null;
+  const dir = real(found);
   let best: Project | null = null;
   let length = -1;
   for (const project of projects) {
     if (!project.root) continue;
-    const root = expand(project.root);
+    const root = real(project.root);
     const inside = !path.relative(root, dir).split(path.sep).includes('..');
     if (inside && root.length > length) [best, length] = [project, root.length];
   }
