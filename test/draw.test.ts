@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import test from 'node:test';
 
-import { blank, draw, drawn, indicators, sidebarRows } from '../lib/draw.ts';
+import { blank, draw, drawn, sidebarRows } from '../lib/draw.ts';
 import type { Pane, Status, Tab, Workspace } from '../lib/herdr.ts';
 import type { Row } from '../lib/plan.ts';
 
@@ -90,15 +90,6 @@ test('project tags reach every pane, and blank clears every key', () => {
   assert.ok(Object.values(blank()).every((v) => v === null));
   assert.deepStrictEqual(Object.keys(agents.get('p1')!).sort(), Object.keys(blank()).sort());
   assert.ok(drawn({ line_idle: 'x' }) && !drawn({ project: 'x' }) && !drawn(undefined));
-});
-
-test('reads status_indicators from Herdr config', () => {
-  assert.strictEqual(indicators(''), 'dots');
-  assert.strictEqual(indicators('[ui]\nstatus_indicators = "symbols"\n'), 'symbols');
-  assert.strictEqual(indicators('[ui] # look\n  status_indicators = \'symbols\' # shapes\n'), 'symbols');
-  assert.strictEqual(indicators('ui.status_indicators = "symbols"\n'), 'symbols');
-  assert.strictEqual(indicators('[ui.sidebar]\nstatus_indicators = "symbols"\n'), 'dots');
-  assert.strictEqual(indicators('[ui]\nrows = [\n["tab"]\n]\nstatus_indicators = "symbols"\n'), 'symbols');
 });
 
 test('the README shows the rows marshal draws into', () => {

@@ -5,18 +5,22 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { blank, draw, drawn, indicators, type Tokens } from '../lib/draw.ts';
+import { addBlock, configured, indicators, removeBlock } from '../lib/config.ts';
+import { blank, draw, drawn, sidebarRows, type Tokens } from '../lib/draw.ts';
 import { call, subscribe, type Pane, type Tab, type Workspace } from '../lib/herdr.ts';
 import { plan, readConfig } from '../lib/plan.ts';
 import { acquire, holder, lockFile, release, unchanged, watch } from '../lib/watch.ts';
 
-const USAGE =
-  'usage: marshal.ts organize [--dry-run] [--config <file>] | watch [--config <file>] | start [--if-drawn] | stop | restart | reset';
+const USAGE = [
+  'usage: marshal.ts configure | unconfigure | organize [--dry-run] | watch | start [--if-drawn | --if-configured]',
+  '                  | stop | restart | reset       (all but stop and reset take --config <file>)',
+].join('\n');
 // A plugin-owned view is cleared when the plugin is disabled or unlinked:
 // https://github.com/herdrdev/herdr/blob/v0.9.5/docs/next/website/src/content/docs/socket-api.mdx?plain=1#L431
 const SOURCE = `plugin:${process.env.HERDR_PLUGIN_ID ?? 'asap.herdr-marshal'}`;
 // https://github.com/herdrdev/herdr/blob/v0.9.5/docs/next/website/src/content/docs/configuration.mdx?plain=1#L596
 const HERDR_CONFIG = process.env.HERDR_CONFIG_PATH ?? path.join(os.homedir(), '.config/herdr/config.toml');
+const HERDR = process.env.HERDR_BIN_PATH ?? 'herdr';
 
 interface Drawing {
   spaces: Map<string, Tokens>;
@@ -53,21 +57,42 @@ async function snapshot() {
   return { workspaces, tabs, panes };
 }
 
-function readIndicators() {
+function readHerdrConfig() {
   try {
-    return indicators(fs.readFileSync(HERDR_CONFIG, 'utf8'));
-  } catch {
-    return indicators('');
+    return fs.readFileSync(HERDR_CONFIG, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
   }
 }
 
-// The Agents panel then follows the project order of the workspaces.
-function setView() {
+// The edit is checked by Herdr before it replaces config.toml, so a bad edit never reaches the server.
+async function writeHerdrConfig(next: string, current: string | null) {
+  fs.mkdirSync(path.dirname(HERDR_CONFIG), { recursive: true });
+  const draft = `${HERDR_CONFIG}.marshal-draft`;
+  fs.writeFileSync(draft, next);
+  try {
+    execFileSync(HERDR, ['config', 'check'], { env: { ...process.env, HERDR_CONFIG_PATH: draft }, stdio: 'pipe' });
+  } catch (error) {
+    const { stdout = '', stderr = '' } = error as { stdout?: Buffer; stderr?: Buffer };
+    throw new Error(`herdr config check failed, so config.toml was left alone:\n${stdout}${stderr}`);
+  } finally {
+    fs.rmSync(draft, { force: true });
+  }
+  if (current !== null) fs.writeFileSync(`${HERDR_CONFIG}.marshal-backup`, current);
+  fs.writeFileSync(HERDR_CONFIG, next);
+  const reload = await call<{ status: string; diagnostics: unknown[] }>('server.reload_config');
+  if (reload.status !== 'applied') console.log(`herdr did not apply the new config: ${JSON.stringify(reload)}`);
+}
+
+// The Agents panel then follows the project order of the workspaces. Herdr refuses a plugin source whose plugin
+// is not linked, which leaves everything else working.
+function setView(report: (message: string) => void = console.log) {
   return call('agent.view.set', {
     source: SOURCE,
     label: 'projects',
     sort: ['workspace_order', 'tab_order', 'pane_order'].map((field) => ({ field })),
-  });
+  }).catch((error: Error) => report(`agents view not set: ${error.message}`));
 }
 
 // The Agents view stays in place until cleared, so this is the way out.
@@ -78,14 +103,30 @@ async function reset() {
   const { workspaces, panes } = await snapshot();
   await tag(Date.now(), workspaces, panes);
   console.log('agents panel released and tags cleared; workspace order kept');
-  console.log('remove the marshal sidebar rows from config.toml, or names stay blank');
+}
+
+async function configure(file?: string) {
+  const current = readHerdrConfig();
+  const next = addBlock(current ?? '', sidebarRows());
+  if (next !== current) await writeHerdrConfig(next, current);
+  await organize(file ?? configFile());
+  await setView();
+  await start('always', file);
+  console.log('marshal is drawing the sidebar; the unconfigure action removes it');
+}
+
+async function unconfigure() {
+  const current = readHerdrConfig();
+  const next = current === null ? null : removeBlock(current);
+  if (next !== null && next !== current) await writeHerdrConfig(next, current);
+  await reset();
+  console.log(next !== current ? "marshal's rows removed; herdr's own are back" : 'config.toml had no marshal rows');
 }
 
 function configFile() {
-  const herdr = process.env.HERDR_BIN_PATH ?? 'herdr';
   const dir =
     process.env.HERDR_PLUGIN_CONFIG_DIR ??
-    execFileSync(herdr, ['plugin', 'config-dir', 'asap.herdr-marshal'], { encoding: 'utf8' }).trim();
+    execFileSync(HERDR, ['plugin', 'config-dir', 'asap.herdr-marshal'], { encoding: 'utf8' }).trim();
   return path.join(dir, 'marshal.json');
 }
 
@@ -101,7 +142,7 @@ async function organize(file: string, { dryRun = false, print = true } = {}) {
   }
   if (dryRun) return { panes, changes: 0 };
 
-  const look = { indicators: readIndicators(), agents: config.agents };
+  const look = { indicators: indicators(readHerdrConfig() ?? ''), agents: config.agents };
   let changes = await tag(seq, workspaces, panes, draw(rows, workspaces, tabs, panes, look));
   if (moved) {
     await call('workspace.move_block', { workspace_ids: rows.map((row) => row.id) });
@@ -118,7 +159,7 @@ async function runWatch(file: string) {
   process.on('exit', () => release(lock));
   for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => process.exit(0));
   log(`watching ${file}`);
-  await setView().catch((error: Error) => log(`agents view not set: ${error.message}`));
+  await setView(log);
   await watch({
     async refresh() {
       const { panes, changes } = await organize(file, { print: false });
@@ -131,12 +172,13 @@ async function runWatch(file: string) {
   log('herdr server gone; exiting');
 }
 
-// Hooks fire often, so an already-running watcher makes this a no-op. After `reset` the tags are gone, and
-// `--if-drawn` keeps an event hook from bringing marshal back.
-async function start(ifDrawn: boolean, file?: string) {
+// Hooks fire often, so an already-running watcher makes this a no-op. Tags die with the server, so the startup hook
+// asks only for marshal's rows in config.toml. Event hooks ask for drawn tags too, so they don't undo `reset`.
+async function start(when: 'always' | 'configured' | 'drawn', file?: string) {
   const lock = lockFile();
   if (holder(lock) !== null) return;
-  if (ifDrawn) {
+  if (when !== 'always' && !configured(readHerdrConfig() ?? '')) return;
+  if (when === 'drawn') {
     const { workspaces } = await call<{ workspaces: Workspace[] }>('workspace.list');
     if (!workspaces.some((w) => drawn(w.tokens))) return;
   }
@@ -161,22 +203,28 @@ async function main(args: string[]) {
   // Strict parsing: a mistyped --dry-run must not fall through to a real run.
   const [command, ...rest] = args;
   let dryRun = false;
-  let ifDrawn = false;
+  let when: 'always' | 'configured' | 'drawn' = 'always';
   let file: string | undefined;
   while (rest.length) {
     const flag = rest.shift();
     if (flag === '--dry-run' && command === 'organize') dryRun = true;
-    else if (flag === '--if-drawn' && command === 'start') ifDrawn = true;
-    else if (flag === '--config' && rest.length && command !== 'stop' && command !== 'reset') file = rest.shift();
+    else if (flag === '--if-drawn' && command === 'start' && when === 'always') when = 'drawn';
+    else if (flag === '--if-configured' && command === 'start' && when === 'always') when = 'configured';
+    else if (flag === '--config' && rest.length && !['stop', 'reset', 'unconfigure'].includes(command)) file = rest.shift();
     else throw new Error(USAGE);
   }
 
-  if (command === 'reset') return reset();
+  if (command === 'configure') return configure(file);
+  if (command === 'unconfigure') return unconfigure();
+  if (command === 'reset') {
+    await reset();
+    return console.log('the sidebar rows stay in config.toml and show no names; the unconfigure action removes them');
+  }
   if (command === 'stop') return stop();
-  if (command === 'start') return start(ifDrawn, file);
+  if (command === 'start') return start(when, file);
   if (command === 'restart') {
     await stop();
-    return start(false, file);
+    return start('always', file);
   }
   if (command === 'watch') return runWatch(file ?? configFile());
   if (command !== 'organize') throw new Error(USAGE);
@@ -184,7 +232,7 @@ async function main(args: string[]) {
   await organize(file ?? configFile(), { dryRun });
   if (dryRun) return console.log('dry run: nothing changed');
   await setView();
-  await start(false, file);
+  await start('always', file);
   console.log('done');
 }
 

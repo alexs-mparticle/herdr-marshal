@@ -62,23 +62,6 @@ export function sidebarRows() {
   ].join('\n');
 }
 
-// Enough TOML to find one string under [ui]. Anything unexpected falls back to Herdr's default.
-export function indicators(toml: string): Indicators {
-  let table = '';
-  for (const raw of toml.split('\n')) {
-    const text = raw.trim();
-    const header = text.match(/^\[\s*([\w.-]+)\s*\]\s*(#.*)?$/);
-    if (header) {
-      table = header[1];
-      continue;
-    }
-    const key = table === 'ui' ? 'status_indicators' : table === '' ? 'ui.status_indicators' : null;
-    const value = key && text.match(new RegExp(`^${key.replace('.', '\\.')}\\s*=\\s*["'](\\w+)["']`))?.[1];
-    if (value) return value === 'symbols' ? 'symbols' : 'dots';
-  }
-  return 'dots';
-}
-
 // Herdr indents an entry's rows after its first by two columns (observed, not documented). A row that should sit
 // deeper carries the rest itself, behind a zero-width space that stops Herdr trimming it.
 const HERDR_INDENT = 2;

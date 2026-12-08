@@ -6,6 +6,18 @@ description = "Brings order to your herdr: groups workspaces by project."
 platforms = ["linux", "macos"]
 
 [[actions]]
+id = "configure"
+title = "Marshal: set up the sidebar"
+description = "Add marshal's rows to config.toml (backed up first), reload, and start organizing."
+command = ["node", "--experimental-strip-types", "bin/marshal.ts", "configure"]
+
+[[actions]]
+id = "unconfigure"
+title = "Marshal: remove from the sidebar"
+description = "Stop marshal, release the Agents panel, and remove its rows from config.toml so Herdr's own rows return."
+command = ["node", "--experimental-strip-types", "bin/marshal.ts", "unconfigure"]
+
+[[actions]]
 id = "preview"
 title = "Marshal: preview project order"
 description = "Print what organize would change. Changes nothing."
@@ -20,7 +32,7 @@ command = ["node", "--experimental-strip-types", "bin/marshal.ts", "organize"]
 [[actions]]
 id = "reset"
 title = "Marshal: release the Agents panel"
-description = "Stop redrawing, and clear marshal's Agents view and project tags. Workspace order is kept."
+description = "Stop redrawing, and clear marshal's Agents view and tags. Its rows stay, blank, until unconfigure."
 command = ["node", "--experimental-strip-types", "bin/marshal.ts", "reset"]
 
 [[actions]]
@@ -30,9 +42,9 @@ description = "Restart the background redraw, for example after updating marshal
 command = ["node", "--experimental-strip-types", "bin/marshal.ts", "restart"]
 
 # The flag is needed before Node 22.18, and Herdr may run an older Node than your shell does.
-# Tags die with the server, so each server start begins a new watcher, which redraws them.
+# Tags die with the server, so each server start begins a new watcher, which redraws them, unless unconfigure ran.
 [[startup]]
-command = ["node", "--experimental-strip-types", "bin/marshal.ts", "start"]
+command = ["node", "--experimental-strip-types", "bin/marshal.ts", "start", "--if-configured"]
 
 # Brings a watcher back if it has died. `--if-drawn` keeps these from undoing `reset`.
 [[events]]
