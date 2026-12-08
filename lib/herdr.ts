@@ -1,4 +1,4 @@
-// Herdr's socket API: one newline-delimited JSON request per connection.
+// Herdr's socket API: one newline-delimited JSON request per connection, or one long-lived subscription.
 
 import net from 'node:net';
 import os from 'node:os';
@@ -23,9 +23,10 @@ export interface Pane {
   cwd?: string | null;
   agent?: string | null;
   agent_status?: Status;
+  tokens?: Record<string, string>;
 }
 
-const socketPath = () => process.env.HERDR_SOCKET_PATH ?? path.join(os.homedir(), '.config/herdr/herdr.sock');
+export const socketPath = () => process.env.HERDR_SOCKET_PATH ?? path.join(os.homedir(), '.config/herdr/herdr.sock');
 
 export function call<T = unknown>(method: string, params: object = {}): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -54,4 +55,49 @@ export function call<T = unknown>(method: string, params: object = {}): Promise<
       }
     });
   });
+}
+
+export interface Subscription {
+  close(): void;
+}
+
+// Every line after the acknowledgement is treated as a reason to look again; payloads are not read.
+// The connection stays write-silent after the request, because Herdr reads any later byte as a disconnect.
+export function subscribe(subscriptions: object[], onEvent: () => void, onEnd: (error: Error) => void): Subscription {
+  const socket = net.connect(socketPath());
+  let buffer = '';
+  let ended = false;
+  const end = (error: Error) => {
+    if (ended) return;
+    ended = true;
+    socket.destroy();
+    onEnd(error);
+  };
+  socket.setEncoding('utf8');
+  socket.on('error', end);
+  socket.on('close', () => end(new Error('events.subscribe: connection closed')));
+  socket.on('connect', () =>
+    socket.write(`${JSON.stringify({ id: 'herdr-marshal-watch', method: 'events.subscribe', params: { subscriptions } })}\n`),
+  );
+  socket.on('data', (chunk: string) => {
+    buffer += chunk;
+    for (let at = buffer.indexOf('\n'); at >= 0 && !ended; at = buffer.indexOf('\n')) {
+      const text = buffer.slice(0, at);
+      buffer = buffer.slice(at + 1);
+      let message;
+      try {
+        message = JSON.parse(text);
+      } catch {
+        continue;
+      }
+      if (message.error) end(new Error(`events.subscribe: ${message.error.code ?? ''} ${message.error.message ?? ''}`.trim()));
+      else if (message.result?.type !== 'subscription_started') onEvent();
+    }
+  });
+  return {
+    close() {
+      ended = true;
+      socket.destroy();
+    },
+  };
 }
