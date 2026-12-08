@@ -31,7 +31,7 @@ The same two commands are the `preview` and `organize` plugin actions. Marshal r
 - A label match beats a folder match. `*` is the only wildcard.
 - A worktree workspace is matched by its repository's folder, others by the active tab's first pane.
 - `organize` never creates or closes anything.
-- `organize` also sorts the Agents panel by that order. This replaces Herdr's own Agents sort until you run `reset`.
+- `organize` also sorts the Agents panel by that order. This replaces Herdr's own Agents sort until you run `reset`, or disable or unlink the plugin.
 
 Headings need these rows in Herdr's `config.toml`, followed by `herdr server reload-config`:
 
@@ -47,6 +47,6 @@ Marshal draws each name line itself (`$project_row`: indent, status mark and nam
 
 With the plugin linked, a startup hook runs `organize` and events redraw the lines as agents and workspaces change. Without the plugin, the marks go stale until you rerun `organize`.
 
-**These rows show no names unless marshal has drawn them.** To stop using marshal, remove the rows from `config.toml`, run `herdr server reload-config`, then `reset` and unlink or disable the plugin.
+**These rows show no names unless marshal has drawn them.** To stop using marshal, run `reset`, remove the rows from `config.toml`, run `herdr server reload-config`, then disable or unlink the plugin. Disabling or unlinking alone restores Herdr's own Agents sort but leaves the rows blank.
 
 Develop: `npm install`, then `npm test` and `npm run typecheck`.

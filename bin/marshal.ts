@@ -7,7 +7,9 @@ import { call, type Pane, type Status, type Workspace } from '../lib/herdr.ts';
 import { headings, line, plan } from '../lib/plan.ts';
 
 const USAGE = 'usage: marshal.ts organize|refresh [--dry-run] [--config <file>] | reset';
-const SOURCE = 'herdr-marshal';
+// A plugin-owned view is cleared when the plugin is disabled or unlinked:
+// https://github.com/herdrdev/herdr/blob/v0.9.5/docs/next/website/src/content/docs/socket-api.mdx?plain=1#L431
+const SOURCE = `plugin:${process.env.HERDR_PLUGIN_ID ?? 'asap.herdr-marshal'}`;
 const CLEAR = { project_head: null, project_row: null };
 
 type Tokens = { project_head: string | null; project_row: string | null };
