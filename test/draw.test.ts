@@ -88,6 +88,11 @@ test('idle agents shade by tier, and a workspace takes its warmest', () => {
   assert.deepStrictEqual(lines(spaces).w, ['line_cool=○ w']);
 });
 
+test('Herdr indents a nested worktree itself', () => {
+  const { spaces } = draw([row('main', 'app'), { ...row('feature', 'app'), nested: true }], [workspace('main'), workspace('feature')], [], [], look);
+  assert.deepStrictEqual(lines(spaces), { main: ['project_head=app', 'line_unknown=· main'], feature: ['line_unknown=· feature'] });
+});
+
 test('dots use one mark for working, blocked and done; the token carries the state', () => {
   const { agents } = draw([row('w', null)], [workspace('w')], [tab('w:t1', 1, 'x')], [pane('p', 'w:t1', 'claude', 'blocked')], {
     indicators: 'dots',
