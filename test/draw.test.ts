@@ -31,7 +31,7 @@ const panes = [
   pane('shell', 'web:t1', null),
   pane('p6', 'scratch:t1', 'gemini', undefined),
 ];
-const look = { indicators: 'symbols' as const, agents: { pi: '', gemini: 'G' } };
+const look = { indicators: 'symbols' as const, agents: { pi: '', gemini: 'G' }, idle: () => 'idle' as const };
 
 const lines = (tokens: Map<string, Record<string, string | null>>) =>
   Object.fromEntries(
@@ -76,10 +76,23 @@ test('a workspace line follows its most urgent agent, or Herdr when it has none'
   assert.strictEqual(status(), 'line_done');
 });
 
+test('idle agents shade by tier, and a workspace takes its warmest', () => {
+  const tiers = { a: 'cold', b: 'cool' } as const;
+  const own = [pane('a', 'w:t1', 'claude', 'idle'), pane('b', 'w:t1', 'claude', 'idle')];
+  const { agents, spaces } = draw([row('w', null)], [workspace('w')], [tab('w:t1', 1, 'x')], own, {
+    ...look,
+    idle: (p) => tiers[p.pane_id as 'a' | 'b'],
+  });
+  assert.deepStrictEqual(lines(agents).a, ['project_head=w', 'line_cold=○ § x']);
+  assert.deepStrictEqual(lines(agents).b, [`line_cool=${Z}  ○ § x`]);
+  assert.deepStrictEqual(lines(spaces).w, ['line_cool=○ w']);
+});
+
 test('dots use one mark for working, blocked and done; the token carries the state', () => {
   const { agents } = draw([row('w', null)], [workspace('w')], [tab('w:t1', 1, 'x')], [pane('p', 'w:t1', 'claude', 'blocked')], {
     indicators: 'dots',
     agents: {},
+    idle: () => 'idle',
   });
   assert.strictEqual(agents.get('p')!.line_blocked, '● § x');
 });

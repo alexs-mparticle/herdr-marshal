@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { addBlock, configured, indicators, removeBlock } from '../lib/config.ts';
 import { blank, draw, drawn, sidebarRows, type Tokens } from '../lib/draw.ts';
 import { call, subscribe, type Pane, type Tab, type Workspace } from '../lib/herdr.ts';
+import { claudeTranscript, lastTimestamp, remember, tier, type Memory } from '../lib/idle.ts';
 import { plan, readConfig } from '../lib/plan.ts';
-import { acquire, holder, lockFile, release, unchanged, watch } from '../lib/watch.ts';
+import { acquire, holder, lockFile, release, stateFile, unchanged, watch } from '../lib/watch.ts';
 
 const USAGE = [
   'usage: marshal.ts configure | unconfigure | organize [--dry-run] | watch | start [--if-drawn | --if-configured]',
@@ -130,6 +131,27 @@ function configFile() {
   return path.join(dir, 'marshal.json');
 }
 
+// Kept in a file so a restarted watcher still knows how long each agent has been idle.
+function recall(panes: Pane[], now: number) {
+  const file = stateFile('idle.json');
+  let before: Memory;
+  try {
+    before = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    before = {};
+  }
+  const memory = remember(before, panes, now, (pane) => {
+    const transcript = claudeTranscript(pane);
+    return transcript ? lastTimestamp(transcript) : null;
+  });
+  if (JSON.stringify(memory) !== JSON.stringify(before)) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(`${file}.${process.pid}`, JSON.stringify(memory));
+    fs.renameSync(`${file}.${process.pid}`, file);
+  }
+  return memory;
+}
+
 // Draws the sidebar and orders workspaces by project. Both configs are read on every pass, so edits apply on the next one.
 async function organize(file: string, { dryRun = false, print = true } = {}) {
   const seq = Date.now();
@@ -142,7 +164,13 @@ async function organize(file: string, { dryRun = false, print = true } = {}) {
   }
   if (dryRun) return { panes, changes: 0 };
 
-  const look = { indicators: indicators(readHerdrConfig() ?? ''), agents: config.agents };
+  const now = Date.now();
+  const memory = recall(panes, now);
+  const look = {
+    indicators: indicators(readHerdrConfig() ?? ''),
+    agents: config.agents,
+    idle: (pane: Pane) => tier(memory, pane, now),
+  };
   let changes = await tag(seq, workspaces, panes, draw(rows, workspaces, tabs, panes, look));
   if (moved) {
     await call('workspace.move_block', { workspace_ids: rows.map((row) => row.id) });
