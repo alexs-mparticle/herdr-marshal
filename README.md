@@ -10,7 +10,7 @@ Status: early. `organize`, project headings and a background redraw work; see [i
 
 1. `organize` (with `--dry-run`): match workspaces to projects, then reorder, tag and draw them. Never closes or creates anything.
 2. `up <project>`: create only the missing workspaces and panes.
-3. A popup project picker, if still needed.
+3. A popup project picker: the `pick` action.
 
 Projects are defined by `name`, `root` (longest match wins) and optional `labels` (which beat `root`).
 
@@ -58,6 +58,16 @@ Agent marks are plain characters, so no icon font is needed: `§` Claude Code, `
 
 ```json
 { "agents": { "claude": "C", "codex": "" }, "projects": [] }
+```
+
+The `pick` action (`Marshal: go to a project`) opens a popup listing your projects in sidebar order, each with the mark of its most urgent agent. Type to filter by project or workspace name, move with ↑↓, press enter to focus the project's first workspace, or esc to close. To open it with a key, add this to `config.toml` (any free key will do):
+
+```toml
+[[keys.command]]
+key = "prefix+alt+p"
+type = "plugin_action"
+command = "asap.herdr-marshal.pick"
+description = "go to a project"
 ```
 
 With the plugin linked, a background process (`marshal.ts watch`) keeps the lines current. `configure` and `organize` start it, so does the startup hook while marshal's rows are in `config.toml`, and the `restart` action restarts it after an update. It sleeps until Herdr reports a change to a workspace, tab, pane or agent status, wakes once a minute regardless (which is when a changed terminal title shows), and writes only the tokens whose values changed. It rereads `marshal.json` on every pass and exits when the Herdr server stops. One runs per Herdr server; its log is next to its lock file in the plugin state directory.
