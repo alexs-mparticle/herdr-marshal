@@ -19,7 +19,7 @@ test('matches by label, then longest root, and orders by config', () => {
     workspace('a', 'Home'),
     workspace('b', 'elsewhere'),
     workspace('c', 'Beta - Web'),
-    workspace('d', 'una'),
+    workspace('d', 'notes'),
     workspace('e', 'lookalike'),
     workspace('f', 'tree', { worktree: { repo_root: '/dev/alpha' } }),
     workspace('g', 'two tabs'),
