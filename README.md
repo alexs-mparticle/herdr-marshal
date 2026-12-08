@@ -33,21 +33,33 @@ The same two commands are the `preview` and `organize` plugin actions. Marshal r
 - `organize` never creates or closes anything.
 - `organize` also sorts the Agents panel by that order. This replaces Herdr's own Agents sort until you run `reset`, or disable or unlink the plugin.
 
-Headings need these rows in Herdr's `config.toml`, followed by `herdr server reload-config`:
+Headings and lines need these rows in Herdr's `config.toml`, followed by `herdr server reload-config`:
 
 ```toml
 [ui.sidebar.spaces]
-rows = [[{ token = "$project_head", bold = true }], [{ token = "$project_row", rules = [{ contains = "●\u200C", fg = "#f9e2af" }, { contains = "●\u200D", fg = "#f38ba8" }, { contains = "●\u2063", fg = "#94e2d5" }] }], ["branch", "git_status"]]
+rows = [[{ token = "$project_head", bold = true }], [{ token = "$line_blocked", fg = "#c04a4a", dim = false }, { token = "$line_working", fg = "#b07a10", dim = false }, { token = "$line_done", fg = "#4c9a5a", dim = false }, { token = "$line_idle", dim = false }, { token = "$line_unknown", dim = true }], ["branch", "git_status"]]
 
 [ui.sidebar.agents]
-rows = [[{ token = "$project_head", bold = true }], [{ token = "$project_row", rules = [{ contains = "●\u200C", fg = "#f9e2af" }, { contains = "●\u200D", fg = "#f38ba8" }, { contains = "●\u2063", fg = "#94e2d5" }] }, "tab"], ["agent"]]
+rows = [[{ token = "$project_head", bold = true }], ["$space_head"], [{ token = "$line_blocked", fg = "#c04a4a", dim = false }, { token = "$line_working", fg = "#b07a10", dim = false }, { token = "$line_done", fg = "#4c9a5a", dim = false }, { token = "$line_idle", dim = false }, { token = "$line_unknown", dim = true }]]
 ```
 
-Marshal draws each name line itself (`$project_row`: indent, status mark and name), which avoids Herdr's `·` separator. The marks follow Herdr's `dots` indicators (the `status_indicators` setting is ignored). Herdr colors a token as a whole, so a blocked, working or done line is colored, name included; the colors are Catppuccin's.
+Each agent is one line: status mark, agent mark, name.
 
-With the plugin linked, a background process (`marshal.ts watch`) keeps the lines current. The startup hook and `organize` start it, and the `restart` action restarts it after an update. It sleeps until Herdr reports a change to a workspace, tab, pane or agent status, wakes once a minute regardless, and writes only the tokens whose values changed. It rereads `marshal.json` on every pass and exits when the Herdr server stops. One runs per Herdr server; its log is next to its lock file in the plugin state directory.
+- The status marks are Herdr's own, and follow its `status_indicators` setting (`dots` or `symbols`).
+- The name is the tab's name, or the agent's terminal title when the tab has only a number, or the agent's name.
+- Each state is drawn into a token of its own, so the whole line takes that state's colour: red for blocked, amber for working, green for done. Each reaches 3:1 contrast on both light and dark backgrounds. Idle lines keep Herdr's own colour, and unknown ones are dimmed.
+- A project spanning several workspaces lists each workspace under its heading. A workspace that matches no project is its own group.
+- In the Spaces panel each workspace line takes the colour of its most urgent agent (blocked, working, done, then idle).
 
-Measured on macOS with Node 24: 0.03% CPU and 51 MB of memory while idle. A redraw reads the workspace and pane lists, which took about 0.2 s on a 47-pane session with other plugins attached.
+Agent marks are plain characters, so no icon font is needed: `§` Claude Code, `Λ` Codex, `π` Pi, `✦` Gemini, `◇` OpenCode, `▷` Cursor, `⊙` Copilot, `&` Amp, `κ` Kimi, `δ` Devin, and `*` for any other agent. Override one, or hide it with `""`, in `marshal.json`, keyed by Herdr's agent id (`herdr server agent-manifests` lists them):
+
+```json
+{ "agents": { "claude": "C", "codex": "" }, "projects": [] }
+```
+
+With the plugin linked, a background process (`marshal.ts watch`) keeps the lines current. The startup hook and `organize` start it, and the `restart` action restarts it after an update. It sleeps until Herdr reports a change to a workspace, tab, pane or agent status, wakes once a minute regardless (which is when a changed terminal title shows), and writes only the tokens whose values changed. It rereads `marshal.json` on every pass and exits when the Herdr server stops. One runs per Herdr server; its log is next to its lock file in the plugin state directory.
+
+Measured on macOS with Node 24: 0.03% CPU and 51 MB of memory while idle. A redraw reads the workspace, tab and pane lists; reading the workspace and pane lists took about 0.2 s on a 47-pane session with other plugins attached.
 
 **These rows show no names unless marshal has drawn them.** To stop using marshal, run `reset` (which also stops the background process), remove the rows from `config.toml`, run `herdr server reload-config`, then disable or unlink the plugin. Disabling or unlinking alone restores Herdr's own Agents sort but leaves the rows blank.
 
