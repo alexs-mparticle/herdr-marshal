@@ -4,7 +4,7 @@ Brings order to your herdr
 
 A terminal plugin for [Herdr](https://herdr.dev) that organizes workspaces and panes by project.
 
-Status: early. `organize`, project headings and automatic redraw work; see [issue #1](https://github.com/asap/herdr-marshal/issues/1) for known gaps.
+Status: early. `organize`, project headings and a background redraw work; see [issue #1](https://github.com/asap/herdr-marshal/issues/1) for known gaps.
 
 ## Plan
 
@@ -45,8 +45,10 @@ rows = [[{ token = "$project_head", bold = true }], [{ token = "$project_row", r
 
 Marshal draws each name line itself (`$project_row`: indent, status mark and name), which avoids Herdr's `·` separator. The marks follow Herdr's `dots` indicators (the `status_indicators` setting is ignored). Herdr colors a token as a whole, so a blocked, working or done line is colored, name included; the colors are Catppuccin's.
 
-With the plugin linked, a startup hook runs `organize` and events redraw the lines as agents and workspaces change. Without the plugin, the marks go stale until you rerun `organize`.
+With the plugin linked, a background process (`marshal.ts watch`) keeps the lines current. The startup hook and `organize` start it, and the `restart` action restarts it after an update. It sleeps until Herdr reports a change to a workspace, tab, pane or agent status, wakes once a minute regardless, and writes only the tokens whose values changed. It rereads `marshal.json` on every pass and exits when the Herdr server stops. One runs per Herdr server; its log is next to its lock file in the plugin state directory.
 
-**These rows show no names unless marshal has drawn them.** To stop using marshal, run `reset`, remove the rows from `config.toml`, run `herdr server reload-config`, then disable or unlink the plugin. Disabling or unlinking alone restores Herdr's own Agents sort but leaves the rows blank.
+Measured on macOS with Node 24: 0.03% CPU and 51 MB of memory while idle. A redraw reads the workspace and pane lists, which took about 0.2 s on a 47-pane session with other plugins attached.
+
+**These rows show no names unless marshal has drawn them.** To stop using marshal, run `reset` (which also stops the background process), remove the rows from `config.toml`, run `herdr server reload-config`, then disable or unlink the plugin. Disabling or unlinking alone restores Herdr's own Agents sort but leaves the rows blank.
 
 Develop: `npm install`, then `npm test` and `npm run typecheck`.
