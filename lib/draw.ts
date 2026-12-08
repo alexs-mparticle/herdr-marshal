@@ -134,7 +134,7 @@ export function draw(rows: Row[], workspaces: Workspace[], tabs: Tab[], panes: P
       const herdr = status(workspace.get(row.id)?.agent_status);
       const worst = STATES.find((s) => own.includes(s)) ?? (herdr === 'idle' ? 'cool' : herdr);
       const head = group.project !== null && i === 0 ? group.project : null;
-      const depth = group.project === null ? 0 : 1;
+      const depth = group.project === null || row.nested ? 0 : 1;
       const text = line(worst, row.label, look, depth, !head);
       spaces.set(row.id, { ...blank(), project: row.project, project_head: head, ...text });
     });

@@ -79,3 +79,15 @@ test('labels ignore case, and a root under a symlink matches the real folder', (
     [['b', 'linked'], ['c', 'linked'], ['a', 'labelled']],
   );
 });
+
+test('a linked worktree follows its main checkout, as Herdr draws them', () => {
+  const tree = (id: string, linked: boolean) => workspace(id, id, { worktree: { repo_root: '/dev/alpha', repo_key: 'alpha', is_linked_worktree: linked } });
+  const lone = workspace('lone', 'lone', { worktree: { repo_root: '/dev/beta', repo_key: 'beta', is_linked_worktree: true } });
+  const { rows, moved } = plan(config.projects, [tree('feature', true), workspace('x', 'x'), tree('main', false), lone], []);
+  assert.deepStrictEqual(
+    rows.map((r) => [r.id, r.project, r.nested]),
+    [['main', 'alpha', false], ['feature', 'alpha', true], ['lone', 'beta', false], ['x', null, false]],
+  );
+  assert.strictEqual(moved, true);
+  assert.strictEqual(plan(config.projects, [tree('main', false), tree('feature', true)], []).moved, false);
+});

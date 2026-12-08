@@ -13,7 +13,7 @@ export interface Workspace {
   active_tab_id: string;
   agent_status?: Status;
   tokens?: Record<string, string>;
-  worktree?: { repo_root: string } | null;
+  worktree?: { repo_root: string; repo_key?: string; is_linked_worktree?: boolean } | null;
 }
 
 export interface Tab {
