@@ -6,19 +6,22 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { addBlock, configured, indicators, removeBlock } from '../lib/config.ts';
-import { blank, draw, drawn, sidebarRows, type Tokens } from '../lib/draw.ts';
+import { blank, draw, drawn, sidebarRows, statusMark, type Tokens } from '../lib/draw.ts';
 import { call, subscribe, type Pane, type Tab, type Workspace } from '../lib/herdr.ts';
 import { claudeTranscript, lastTimestamp, remember, tier, type Memory } from '../lib/idle.ts';
+import { choices, filter, press, render, type Choice, type PickState } from '../lib/pick.ts';
 import { plan, readConfig } from '../lib/plan.ts';
 import { acquire, holder, lockFile, release, stateFile, unchanged, watch } from '../lib/watch.ts';
 
 const USAGE = [
-  'usage: marshal.ts configure | unconfigure | organize [--dry-run] | watch | start [--if-drawn | --if-configured]',
+  'usage: marshal.ts configure | unconfigure | organize [--dry-run] | pick [--open] | watch',
+  '                  | start [--if-drawn | --if-configured]',
   '                  | stop | restart | reset       (all but stop and reset take --config <file>)',
 ].join('\n');
 // A plugin-owned view is cleared when the plugin is disabled or unlinked:
 // https://github.com/herdrdev/herdr/blob/v0.9.5/docs/next/website/src/content/docs/socket-api.mdx?plain=1#L431
-const SOURCE = `plugin:${process.env.HERDR_PLUGIN_ID ?? 'asap.herdr-marshal'}`;
+const PLUGIN = process.env.HERDR_PLUGIN_ID ?? 'asap.herdr-marshal';
+const SOURCE = `plugin:${PLUGIN}`;
 // https://github.com/herdrdev/herdr/blob/v0.9.5/docs/next/website/src/content/docs/configuration.mdx?plain=1#L596
 const HERDR_CONFIG = process.env.HERDR_CONFIG_PATH ?? path.join(os.homedir(), '.config/herdr/config.toml');
 const HERDR = process.env.HERDR_BIN_PATH ?? 'herdr';
@@ -179,6 +182,37 @@ async function organize(file: string, { dryRun = false, print = true } = {}) {
   return { panes, changes };
 }
 
+// Runs inside the popup, which closes when this exits.
+async function pick(file: string) {
+  const { stdin, stdout } = process;
+  if (!stdin.isTTY) throw new Error('pick draws in a terminal; the pick action opens it in a popup');
+  const config = readConfig(JSON.parse(fs.readFileSync(file, 'utf8')));
+  const { workspaces, panes } = await snapshot();
+  const list = choices(plan(config.projects, workspaces, panes).rows, workspaces);
+  const look = indicators(readHerdrConfig() ?? '');
+  let state: PickState = { query: '', index: 0 };
+  const paint = () => stdout.write(render(list, state, (s) => statusMark(s, look), stdout.rows ?? 20, stdout.columns ?? 60));
+
+  stdin.setRawMode(true);
+  stdin.setEncoding('utf8');
+  stdout.write('\x1b[?25l');
+  paint();
+  const choice = await new Promise<Choice | null>((resolve) => {
+    stdin.on('data', (input: string) => {
+      const shown = filter(list, state.query);
+      const next = press(state, input, shown.length);
+      if (next === 'cancel') return resolve(null);
+      if (next === 'choose') return resolve(shown[state.index] ?? null);
+      state = next;
+      paint();
+    });
+  });
+  stdin.setRawMode(false);
+  stdin.pause();
+  stdout.write('\x1b[?25h');
+  if (choice) await call('workspace.focus', { workspace_id: choice.workspaces[0].workspace_id });
+}
+
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
 
 async function runWatch(file: string) {
@@ -231,11 +265,13 @@ async function main(args: string[]) {
   // Strict parsing: a mistyped --dry-run must not fall through to a real run.
   const [command, ...rest] = args;
   let dryRun = false;
+  let open = false;
   let when: 'always' | 'configured' | 'drawn' = 'always';
   let file: string | undefined;
   while (rest.length) {
     const flag = rest.shift();
     if (flag === '--dry-run' && command === 'organize') dryRun = true;
+    else if (flag === '--open' && command === 'pick') open = true;
     else if (flag === '--if-drawn' && command === 'start' && when === 'always') when = 'drawn';
     else if (flag === '--if-configured' && command === 'start' && when === 'always') when = 'configured';
     else if (flag === '--config' && rest.length && !['stop', 'reset', 'unconfigure'].includes(command)) file = rest.shift();
@@ -243,6 +279,8 @@ async function main(args: string[]) {
   }
 
   if (command === 'configure') return configure(file);
+  if (command === 'pick' && open) return call('plugin.pane.open', { plugin_id: PLUGIN, entrypoint: 'picker', focus: true });
+  if (command === 'pick') return pick(file ?? configFile());
   if (command === 'unconfigure') return unconfigure();
   if (command === 'reset') {
     await reset();
