@@ -10,11 +10,12 @@ import { blank, draw, drawn, sidebarRows, statusMark, type Tokens } from '../lib
 import { call, subscribe, type Pane, type Tab, type Workspace } from '../lib/herdr.ts';
 import { claudeTranscript, lastTimestamp, remember, tier, type Memory } from '../lib/idle.ts';
 import { choices, filter, press, render, type Choice, type PickState } from '../lib/pick.ts';
-import { plan, readConfig } from '../lib/plan.ts';
+import { plan, readConfig, type Project } from '../lib/plan.ts';
+import { describe, missing } from '../lib/up.ts';
 import { acquire, holder, lockFile, release, stateFile, unchanged, watch } from '../lib/watch.ts';
 
 const USAGE = [
-  'usage: marshal.ts configure | unconfigure | organize [--dry-run] | pick [--open] | watch',
+  'usage: marshal.ts configure | unconfigure | organize [--dry-run] | up <project> [--dry-run] | pick [--open] | watch',
   '                  | start [--if-drawn | --if-configured]',
   '                  | stop | restart | reset       (all but stop and reset take --config <file>)',
 ].join('\n');
@@ -182,13 +183,89 @@ async function organize(file: string, { dryRun = false, print = true } = {}) {
   return { panes, changes };
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// A shell still starting up drops what is typed, and a heavy shell setup can take many seconds to draw its prompt,
+// so this waits until the screen shows something and holds still.
+async function typeInto(pane: string, command: string) {
+  let before = '';
+  let steady = 0;
+  for (const started = Date.now(); Date.now() - started < 60_000 && steady < 2; await sleep(250)) {
+    const { text } = (await call<{ read: { text: string } }>('pane.read', { pane_id: pane, source: 'visible' })).read;
+    steady = text.trim() && text === before ? steady + 1 : 0;
+    before = text;
+  }
+  await call('pane.send_text', { pane_id: pane, text: `${command}\r` });
+}
+
+// Herdr's create calls take no command, so each one is typed into the new pane's shell.
+async function up(project: Project, { dryRun = false } = {}) {
+  if (!project.up?.length) throw new Error(`${project.name} has no "up" list in marshal.json`);
+  const { workspaces, tabs, panes } = await snapshot();
+  const list = missing(project, workspaces, tabs, panes);
+  const todo = describe(list);
+  if (!todo.length) return console.log(`${project.name}: all open`);
+  for (const line of todo) console.log(line);
+  if (dryRun) return console.log('dry run: nothing created');
+
+  const typing: Promise<void>[] = [];
+  for (const want of list) {
+    let workspaceId = want.id;
+    // A new workspace comes with one tab, which becomes the first tab listed.
+    let spare: { tab: string; pane: string } | null = null;
+    if (!workspaceId) {
+      const made = await call<{ workspace: Workspace; tab: Tab; root_pane: Pane }>('workspace.create', {
+        label: want.label,
+        cwd: want.cwd,
+        focus: false,
+      });
+      workspaceId = made.workspace.workspace_id;
+      spare = { tab: made.tab.tab_id, pane: made.root_pane.pane_id };
+    }
+    for (const tab of want.tabs) {
+      let target = panes.filter((p) => p.tab_id === tab.id).at(-1)?.pane_id;
+      let fresh = false;
+      if (!tab.id && spare) {
+        await call('tab.rename', { tab_id: spare.tab, label: tab.label });
+        [target, fresh, spare] = [spare.pane, true, null];
+      } else if (!tab.id) {
+        const made = await call<{ tab: Tab; root_pane: Pane }>('tab.create', {
+          workspace_id: workspaceId,
+          label: tab.label,
+          cwd: want.cwd,
+          focus: false,
+        });
+        [target, fresh] = [made.root_pane.pane_id, true];
+      }
+      for (let i = fresh ? 0 : tab.open; i < tab.commands.length; i++) {
+        const pane =
+          fresh && i === 0
+            ? target!
+            : (await call<{ pane: Pane }>('pane.split', { target_pane_id: target, direction: 'right', cwd: want.cwd, focus: false }))
+                .pane.pane_id;
+        if (tab.commands[i]) typing.push(typeInto(pane, tab.commands[i]));
+        target = pane;
+      }
+    }
+  }
+  if (typing.length) console.log(`typing ${typing.length} command${typing.length === 1 ? '' : 's'} as each shell becomes ready`);
+  await Promise.all(typing);
+}
+
+function findProject(file: string, name: string) {
+  const config = readConfig(JSON.parse(fs.readFileSync(file, 'utf8')));
+  const project = config.projects.find((p) => p.name.toLowerCase() === name.toLowerCase());
+  if (!project) throw new Error(`no project named ${name} in ${file}`);
+  return project;
+}
+
 // Runs inside the popup, which closes when this exits.
 async function pick(file: string) {
   const { stdin, stdout } = process;
   if (!stdin.isTTY) throw new Error('pick draws in a terminal; the pick action opens it in a popup');
   const config = readConfig(JSON.parse(fs.readFileSync(file, 'utf8')));
   const { workspaces, panes } = await snapshot();
-  const list = choices(plan(config.projects, workspaces, panes).rows, workspaces);
+  const list = choices(plan(config.projects, workspaces, panes).rows, workspaces, config.projects);
   const look = indicators(readHerdrConfig() ?? '');
   let state: PickState = { query: '', index: 0 };
   const paint = () => stdout.write(render(list, state, (s) => statusMark(s, look), stdout.rows ?? 20, stdout.columns ?? 60));
@@ -210,7 +287,15 @@ async function pick(file: string) {
   stdin.setRawMode(false);
   stdin.pause();
   stdout.write('\x1b[?25h');
-  if (choice) await call('workspace.focus', { workspace_id: choice.workspaces[0].workspace_id });
+  if (!choice) return;
+  let target: string | undefined = choice.workspaces[0]?.workspace_id;
+  if (!target) {
+    const project = config.projects.find((p) => p.name === choice.name)!;
+    await up(project);
+    const { workspaces: now } = await call<{ workspaces: Workspace[] }>('workspace.list');
+    target = now.find((w) => w.label.toLowerCase() === project.up![0].label.toLowerCase())?.workspace_id;
+  }
+  if (target) await call('workspace.focus', { workspace_id: target });
 }
 
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
@@ -266,12 +351,15 @@ async function main(args: string[]) {
   const [command, ...rest] = args;
   let dryRun = false;
   let open = false;
+  let name: string | undefined;
   let when: 'always' | 'configured' | 'drawn' = 'always';
   let file: string | undefined;
   while (rest.length) {
     const flag = rest.shift();
     if (flag === '--dry-run' && command === 'organize') dryRun = true;
     else if (flag === '--open' && command === 'pick') open = true;
+    else if (flag === '--dry-run' && command === 'up') dryRun = true;
+    else if (command === 'up' && name === undefined && flag && !flag.startsWith('-')) name = flag;
     else if (flag === '--if-drawn' && command === 'start' && when === 'always') when = 'drawn';
     else if (flag === '--if-configured' && command === 'start' && when === 'always') when = 'configured';
     else if (flag === '--config' && rest.length && !['stop', 'reset', 'unconfigure'].includes(command)) file = rest.shift();
@@ -281,6 +369,10 @@ async function main(args: string[]) {
   if (command === 'configure') return configure(file);
   if (command === 'pick' && open) return call('plugin.pane.open', { plugin_id: PLUGIN, entrypoint: 'picker', focus: true });
   if (command === 'pick') return pick(file ?? configFile());
+  if (command === 'up') {
+    if (!name) throw new Error(USAGE);
+    return up(findProject(file ?? configFile(), name), { dryRun });
+  }
   if (command === 'unconfigure') return unconfigure();
   if (command === 'reset') {
     await reset();

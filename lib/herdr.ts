@@ -18,6 +18,7 @@ export interface Workspace {
 
 export interface Tab {
   tab_id: string;
+  workspace_id: string;
   label: string;
   number: number;
 }
