@@ -1,7 +1,7 @@
 // The project picker: a filterable list drawn in a Herdr popup, which closes when the picker exits.
 
 import type { Status, Workspace } from './herdr.ts';
-import type { Row } from './plan.ts';
+import type { Project, Row } from './plan.ts';
 
 export interface Choice {
   name: string;
@@ -11,8 +11,8 @@ export interface Choice {
 
 const URGENCY: Status[] = ['blocked', 'working', 'done', 'idle', 'unknown'];
 
-// Sidebar order: each project, then each workspace that matches none.
-export function choices(rows: Row[], workspaces: Workspace[]) {
+// Sidebar order: each project, then each workspace that matches none, then projects `up` can open.
+export function choices(rows: Row[], workspaces: Workspace[], projects: Project[] = []) {
   const byId = new Map(workspaces.map((w) => [w.workspace_id, w]));
   const groups: { project: string | null; members: Workspace[] }[] = [];
   for (const row of rows) {
@@ -22,10 +22,14 @@ export function choices(rows: Row[], workspaces: Workspace[]) {
     if (row.project && last?.project === row.project) last.members.push(workspace);
     else groups.push({ project: row.project, members: [workspace] });
   }
-  return groups.map(({ project, members }): Choice => {
+  const open = groups.map(({ project, members }): Choice => {
     const own = members.map((w) => w.agent_status ?? 'unknown');
     return { name: project ?? members[0].label, workspaces: members, status: URGENCY.find((s) => own.includes(s)) ?? 'unknown' };
   });
+  const closed = projects
+    .filter((p) => p.up?.length && !rows.some((r) => r.project === p.name))
+    .map((p): Choice => ({ name: p.name, workspaces: [], status: 'unknown' }));
+  return [...open, ...closed];
 }
 
 // A workspace's name finds its project too.
@@ -59,7 +63,8 @@ export function render(list: Choice[], state: PickState, mark: (status: Status) 
   const top = Math.max(0, Math.min(state.index - room + 1, shown.length - room));
   shown.slice(top, top + room).forEach((choice, i) => {
     const count = choice.workspaces.length > 1 ? `  ${choice.workspaces.length} workspaces` : '';
-    const text = [...` ${mark(choice.status)} ${choice.name}${count}`].slice(0, columns).join('');
+    const note = choice.workspaces.length ? count : '  not open';
+    const text = [...` ${choice.workspaces.length ? mark(choice.status) : '+'} ${choice.name}${note}`].slice(0, columns).join('');
     lines.push(top + i === state.index ? `\x1b[7m${text.padEnd(columns)}\x1b[0m` : text);
   });
   if (!shown.length) lines.push('   nothing matches');

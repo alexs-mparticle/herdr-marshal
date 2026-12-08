@@ -3,11 +3,13 @@ import os from 'node:os';
 import path from 'node:path';
 
 import type { Pane, Workspace } from './herdr.ts';
+import type { UpWorkspace } from './up.ts';
 
 export interface Project {
   name: string;
   root?: string;
   labels?: string[];
+  up?: UpWorkspace[];
 }
 
 export interface Row {
@@ -46,12 +48,30 @@ export function readConfig(config: unknown): Config {
       throw new Error(`${p.name}: "root" must start with / or ~`);
     if (p.labels !== undefined && !strings(p.labels)) throw new Error(`${p.name}: "labels" must be a list of strings`);
     if (!p.root && !p.labels?.length) throw new Error(`${p.name}: needs a "root" or "labels"`);
+    if (p.up !== undefined) checkUp(p);
   }
   if (typeof agents !== 'object' || agents === null || Array.isArray(agents)) throw new Error('"agents" must be an object');
   for (const [agent, mark] of Object.entries(agents))
     if (typeof mark !== 'string' || [...mark].length > 1)
       throw new Error(`agents.${agent}: a mark must be one character, or "" to hide it`);
   return { projects, agents: agents as Record<string, string> };
+}
+
+function checkUp(p: { name: string; root?: string; up: unknown }) {
+  const where = `${p.name}: "up"`;
+  if (!Array.isArray(p.up)) throw new Error(`${where} must be a list of workspaces`);
+  for (const w of p.up) {
+    if (typeof w?.label !== 'string' || !w.label) throw new Error(`${where}: every workspace needs a "label"`);
+    if (w.cwd !== undefined && typeof w.cwd !== 'string') throw new Error(`${where}: ${w.label}: "cwd" must be a string`);
+    if (!p.root && !/^(\/|~(\/|$))/.test(w.cwd ?? '')) throw new Error(`${where}: ${w.label}: needs a "cwd" starting with / or ~, or a project "root"`);
+    if (w.tabs === undefined) continue;
+    if (!Array.isArray(w.tabs)) throw new Error(`${where}: ${w.label}: "tabs" must be a list`);
+    for (const t of w.tabs) {
+      if (typeof t?.label !== 'string' || !t.label) throw new Error(`${where}: ${w.label}: every tab needs a "label"`);
+      if (t.panes !== undefined && !(Array.isArray(t.panes) && t.panes.every((c: unknown) => typeof c === 'string')))
+        throw new Error(`${where}: ${w.label} / ${t.label}: "panes" must be a list of commands`);
+    }
+  }
 }
 
 // `*` is the only wildcard, and case is ignored.
