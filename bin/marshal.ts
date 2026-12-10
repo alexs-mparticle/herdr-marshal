@@ -326,6 +326,7 @@ async function runWatch(file: string) {
     },
     subscribe,
     log,
+    files: [file, HERDR_CONFIG],
   });
   log('herdr server gone; exiting');
 }

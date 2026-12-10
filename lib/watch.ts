@@ -1,4 +1,5 @@
-// The resident redraw loop: it sleeps until Herdr reports a change, and wakes once a minute regardless.
+// The resident redraw loop: it sleeps until Herdr reports a change or a watched file is saved, and wakes once a
+// minute regardless.
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -101,6 +102,8 @@ export interface WatchOptions {
   refresh(): Promise<string[]>;
   subscribe(subscriptions: object[], onEvent: () => void, onEnd: (error: Error) => void): Subscription;
   log(message: string): void;
+  // Saving one of these redraws at once. Their folders are watched, because editors save by renaming over the file.
+  files?: string[];
   debounceMs?: number;
   tickMs?: number;
   retryMs?: number;
@@ -126,10 +129,23 @@ export function watch(options: WatchOptions): Promise<void> {
       pending = setTimeout(run, ms);
     };
     const tick = setInterval(() => schedule(), tickMs);
+    const watchers = (options.files ?? []).flatMap((file) => {
+      try {
+        return [
+          fs.watch(path.dirname(file), (_, name) => {
+            if (name === path.basename(file)) schedule();
+          }),
+        ];
+      } catch (error) {
+        options.log(`not watching ${file}: ${(error as Error).message}`);
+        return [];
+      }
+    });
     const stop = () => {
       stopped = true;
       clearTimeout(pending);
       clearInterval(tick);
+      for (const watcher of watchers) watcher.close();
       subscription?.close();
       done();
     };
