@@ -107,10 +107,13 @@ The `arrange` action (`Marshal: arrange projects`) opens a popup for changing th
 - Shift+↑↓ (or J/K) moves the selected project, or the workspace within its project.
 - `g` joins the selection to the project above: a whole project when its name is selected, or one workspace.
 - `u` splits a workspace out of its project, just below it.
+- `n` adds a project above the selection; join workspaces to it with `g`.
+- `d` deletes the selected project. Its workspaces stay where they were, each on its own.
 - `r` renames the selected project.
+- `l` edits the project's labels, comma-separated, where `*` matches any text. `f` sets its folder (`root`), or clears it when left empty. Workspaces move in and out as soon as either changes, and a project's patterns and folder show dimmed after its name.
 - Enter saves, esc cancels; with unsaved changes, esc asks twice.
 
-Saving moves the workspaces in Herdr and rewrites the `projects` in `marshal.json`, keeping everything else in the file. A workspace that joins a project is added to it by name. One that leaves takes its name out of the project's `labels`; if the project still matches it by a `*` pattern or its `root`, saving stops and says so. A project with a `root` or an `up` list can't be joined to another from here, and a workspace that matches nothing stays out of `marshal.json` as long as only other such workspaces come after it. To open it with a key, bind `asap.herdr-marshal.arrange` the same way.
+Saving moves the workspaces in Herdr and rewrites the `projects` in `marshal.json`, keeping everything else in the file. The previous file is kept as `marshal.json.marshal-backup`. A workspace that joins a project is added to it by name. One that leaves takes its name out of the project's `labels`; if the project still matches it by a `*` pattern or its `root`, saving stops and says so; change that with `l` or `f`. A project with a `root` or an `up` list can't be joined to another from here, and a workspace that matches nothing stays out of `marshal.json` as long as only other such workspaces come after it. To open it with a key, bind `asap.herdr-marshal.arrange` the same way.
 
 With the plugin linked, a background process (`marshal.ts watch`) keeps the lines current. `configure` and `organize` start it, so does the startup hook while marshal's rows are in `config.toml`, and the `restart` action restarts it after an update. It sleeps until Herdr reports a change to a workspace, tab, pane or agent status, wakes once a minute regardless (which is when a changed terminal title shows), and writes only the tokens whose values changed. It rereads `marshal.json` on every pass and exits when the Herdr server stops. One runs per Herdr server; its log is next to its lock file in the plugin state directory.
 
