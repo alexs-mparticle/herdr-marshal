@@ -1,7 +1,8 @@
 import assert from 'node:assert';
 import test from 'node:test';
 
-import { addBlock, configured, indicators, removeBlock } from '../lib/config.ts';
+import { addBlock, colours, configured, indicators, removeBlock, replaceRows } from '../lib/config.ts';
+import { THEMES } from '../lib/themes.ts';
 
 const ROWS = '[ui.sidebar.spaces]\nrows = [["$x"]]';
 
@@ -43,3 +44,22 @@ test('reads status_indicators from Herdr config', () => {
   assert.strictEqual(indicators('[ui]\nrows = [\n["tab"]\n]\nstatus_indicators = "symbols"\n'), 'symbols');
 });
 
+
+test('colours come from the theme Herdr draws with', () => {
+  assert.deepStrictEqual(colours(''), THEMES.catppuccin);
+  assert.deepStrictEqual(colours('[theme]\nname = "latte" # light\n'), THEMES['catppuccin-latte']);
+  assert.deepStrictEqual(colours("[theme]\nname = 'Tokyo_Night'\n"), THEMES['tokyo-night']);
+  assert.deepStrictEqual(colours('[theme]\nname = "no-such-theme"\n'), THEMES.catppuccin);
+  const custom = '[theme]\nname = "nord"\n[theme.custom]\nred = "#f00"\ngreen = "rgb(1, 2, 3)"\n[theme.custom.dark]\ntext = "#010203"\n';
+  assert.deepStrictEqual(colours(custom), { ...THEMES.nord, red: '#f00' });
+  assert.strictEqual(colours('[theme]\nname = "terminal"\n'), null);
+  assert.strictEqual(colours('[theme]\nauto_switch = true\n'), null);
+});
+
+test('rows are swapped inside the block where it stands', () => {
+  const added = addBlock('[ui]\n', ROWS) + '[keys]\nquit = "q"\n';
+  const swapped = replaceRows(added, '[ui.sidebar.spaces]\nrows = [["$y"]]');
+  assert.strictEqual(swapped, added.replace('"$x"', '"$y"'));
+  assert.strictEqual(replaceRows(swapped, '[ui.sidebar.spaces]\nrows = [["$y"]]'), swapped);
+  assert.strictEqual(replaceRows('[ui]\n', ROWS), '[ui]\n');
+});

@@ -2,6 +2,7 @@
 // touching anything else.
 
 import type { Indicators } from './draw.ts';
+import { ALIASES, COLOUR_KEYS, THEMES, type Colours } from './themes.ts';
 
 const MARK = '# >>> herdr-marshal';
 const BEGIN = `${MARK} sidebar rows (the unconfigure action removes this block)`;
@@ -31,7 +32,41 @@ export function indicators(toml: string): Indicators {
   return 'dots';
 }
 
+// A string value, without its quotes or trailing comment.
+const text = (value: string) => value.match(/^["']([^"']*)["']/)?.[1];
+
+// The colours of the theme Herdr is drawing with, or null when marshal can't know them: `auto_switch` follows the
+// terminal's light or dark appearance, which only Herdr sees, and the `terminal` theme has no fixed colours.
+export function colours(toml: string): Colours | null {
+  let name = 'catppuccin';
+  let autoSwitch = false;
+  const custom: Partial<Colours> = {};
+  for (const { key, value } of entries(toml)) {
+    if (key === 'theme.name') name = text(value) ?? name;
+    if (key === 'theme.auto_switch') autoSwitch = value.startsWith('true');
+    const colour = key.match(/^theme\.custom\.(\w+)$/)?.[1];
+    const hex = text(value);
+    if (colour && (COLOUR_KEYS as readonly string[]).includes(colour) && hex && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex))
+      custom[colour as keyof Colours] = hex;
+  }
+  // Herdr's own normalisation, and its fallback for a name it doesn't know:
+  // https://github.com/herdrdev/herdr/blob/v0.9.5/src/config/theme.rs#L25-L48
+  const canonical = name.toLowerCase().replace(/[ _]/g, '-');
+  const known = ALIASES[canonical] ?? canonical;
+  if (autoSwitch || known === 'terminal') return null;
+  return { ...(THEMES[known] ?? THEMES.catppuccin), ...custom };
+}
+
 export const configured = (toml: string) => toml.split('\n').some((line) => line.startsWith(MARK));
+
+// Swaps the rows inside marshal's block where it stands, leaving everything else as it was.
+export function replaceRows(toml: string, rows: string) {
+  const lines = toml.split('\n');
+  const start = lines.findIndex((l) => l.startsWith(MARK));
+  const end = lines.findIndex((l, i) => i > start && l === END);
+  if (start < 0 || end < 0) return toml;
+  return [...lines.slice(0, start + 1), rows, ...lines.slice(end)].join('\n');
+}
 
 // Leaves the file as it was before `addBlock`, except that a missing final newline stays added.
 export function removeBlock(toml: string) {
