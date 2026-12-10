@@ -22,7 +22,7 @@ const MARKS: Record<Indicators, Record<Status, string>> = {
 // With a known theme, blocked and working take the colours Herdr gives them
 // (https://github.com/herdrdev/herdr/blob/v0.9.5/src/client/shell.rs#L225-L237). Done takes the theme's green
 // rather than Herdr's teal, and idle tiers step down from its secondary text colour, so only the states stand out
-// against the headings. Without one, every colour reaches 3:1 contrast on both Catppuccin Latte (#eff1f5) and Mocha
+// against the headings. Most themes' two greys are close, so the last tier is dimmed as well. Without one, every colour reaches 3:1 contrast on both Catppuccin Latte (#eff1f5) and Mocha
 // (#1e1e2e), and idle tiers keep the muted colour Herdr gives custom tokens, stepping down through bold, plain and
 // dim. Fields are explicit because an omitted one keeps whatever Herdr styles that row with.
 function styles(c: Colours | null): Record<Shade, string> {
@@ -34,7 +34,7 @@ function styles(c: Colours | null): Record<Shade, string> {
       done: fg(c.green),
       idle: fg(c.subtext0),
       cool: fg(c.overlay1),
-      cold: fg(c.overlay0),
+      cold: `fg = "${c.overlay0}", bold = false, dim = true`,
       unknown: fg(c.overlay0),
     };
   return {
