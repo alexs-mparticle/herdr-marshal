@@ -64,7 +64,10 @@ const AGENT_MARKS: Record<string, string> = {
 const OTHER_AGENT = '*';
 
 const lineKey = (shade: Shade) => `line_${shade}`;
-export const KEYS = ['project', 'project_head', 'space_head', ...STATES.map(lineKey)];
+// A project heading counts the agents in these states, each in its colour.
+const COUNTED = ['blocked', 'working', 'done'] as const;
+const countKey = (state: (typeof COUNTED)[number]) => `count_${state}`;
+export const KEYS = ['project', 'project_head', ...COUNTED.map(countKey), 'space_head', ...STATES.map(lineKey)];
 
 export const blank = (): Tokens => Object.fromEntries(KEYS.map((key) => [key, null]));
 export const drawn = (tokens: Record<string, string> | undefined) => STATES.some((s) => tokens?.[lineKey(s)]);
@@ -76,9 +79,10 @@ const mark = (shade: Shade, look: Look) => MARKS[look.indicators][shade === 'coo
 // The rows marshal draws into. A row of line tokens shows the one that has a value, without separators, because
 // Herdr drops missing values along with theirs.
 export function sidebarRows(c: Colours | null) {
-  const head = `{ token = "$project_head", ${c ? `fg = "${c.text}", ` : ''}bold = true }`;
-  const space = c ? `{ token = "$space_head", fg = "${c.subtext0}", bold = false, dim = false }` : '"$space_head"';
   const look = styles(c);
+  const counts = COUNTED.map((s) => `{ token = "$${countKey(s)}", ${look[s]} }`);
+  const head = [`{ token = "$project_head", ${c ? `fg = "${c.text}", ` : ''}bold = true }`, ...counts].join(', ');
+  const space = c ? `{ token = "$space_head", fg = "${c.subtext0}", bold = false, dim = false }` : '"$space_head"';
   const line = STATES.map((s) => `{ token = "$${lineKey(s)}", ${look[s]} }`).join(', ');
   return [
     '[ui.sidebar.spaces]',
@@ -121,6 +125,15 @@ const shade = (pane: Pane, look: Look): Shade => {
 // `""` in the user's map hides the mark.
 const agentMark = (agent: string, look: Look) => look.agents[agent] ?? AGENT_MARKS[agent] ?? OTHER_AGENT;
 
+function counts(panes: Pane[], look: Look) {
+  const tokens: Tokens = {};
+  for (const s of COUNTED) {
+    const n = panes.filter((p) => status(p.agent_status) === s).length;
+    tokens[countKey(s)] = n ? `${MARKS[look.indicators][s]} ${n}` : null;
+  }
+  return tokens;
+}
+
 function line(shade: Shade, text: string, look: Look, prefix: string, agent = '') {
   const tokens: Tokens = {};
   for (const s of STATES) tokens[lineKey(s)] = null;
@@ -151,6 +164,7 @@ export function draw(rows: Row[], workspaces: Workspace[], tabs: Tab[], panes: P
   }
 
   for (const group of groups) {
+    const tally = counts(group.rows.flatMap((row) => agentsIn(row.id)), look);
     group.rows.forEach((row, i) => {
       // A workspace with no agents has nothing to time, so its idle sits in the middle tier.
       const own = agentsIn(row.id).map((p) => shade(p, look));
@@ -159,7 +173,7 @@ export function draw(rows: Row[], workspaces: Workspace[], tabs: Tab[], panes: P
       const head = group.project !== null && i === 0 ? group.project : null;
       const depth = group.project === null || row.nested ? 0 : 1;
       const text = line(worst, row.label, look, indent(depth * 2, !head));
-      spaces.set(row.id, { ...blank(), project: row.project, project_head: head, ...text });
+      spaces.set(row.id, { ...blank(), project: row.project, project_head: head, ...(head ? tally : {}), ...text });
     });
 
     // A project spanning several workspaces hangs each one off its heading on a tree, the way Herdr draws worktrees.
@@ -177,7 +191,7 @@ export function draw(rows: Row[], workspaces: Workspace[], tabs: Tab[], panes: P
         const prefix = rail ? `${indent(TREE, firstRow)}│ ` : indent(nested ? PAST_TREE : TREE, firstRow);
         const agent = agentMark(pane.agent!, look);
         const text = line(shade(pane, look), name(pane, tab.get(pane.tab_id)), look, prefix, agent);
-        Object.assign(agents.get(pane.pane_id)!, { project_head: projectHead, space_head: spaceHead, ...text });
+        Object.assign(agents.get(pane.pane_id)!, { project_head: projectHead, ...(projectHead ? tally : {}), space_head: spaceHead, ...text });
       });
     });
   }

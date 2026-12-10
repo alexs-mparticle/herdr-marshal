@@ -44,9 +44,9 @@ const lines = (tokens: Map<string, Record<string, string | null>>) =>
     ]),
   );
 
-test('agents: one heading per project, its workspaces on a tree only when it spans several', () => {
+test('agents: one heading per project with its counts, its workspaces on a tree only when it spans several', () => {
   assert.deepStrictEqual(lines(draw(rows, workspaces, tabs, panes, look).agents), {
-    p1: ['project_head=api', 'space_head=├ api', 'line_working=│ ◐ § Fix login'],
+    p1: ['project_head=api', 'count_blocked=× 1', 'count_working=◐ 1', 'count_done=✓ 1', 'space_head=├ api', 'line_working=│ ◐ § Fix login'],
     p2: [`line_blocked=${Z}  │ × Λ review`],
     p3: [`space_head=${Z}  └ api-docs`, `line_done=${Z}  ✓ pi`],
     p4: ['project_head=web', 'line_idle=○ § Claude Code'],
@@ -58,7 +58,7 @@ test('agents: one heading per project, its workspaces on a tree only when it spa
 
 test('spaces: projects get a bold heading, an unmatched workspace is a line at heading level', () => {
   assert.deepStrictEqual(lines(draw(rows, workspaces, tabs, panes, look).spaces), {
-    api: ['project_head=api', 'line_blocked=× api'],
+    api: ['project_head=api', 'count_blocked=× 1', 'count_working=◐ 1', 'count_done=✓ 1', 'line_blocked=× api'],
     'api-docs': [`line_done=${Z}  ✓ api-docs`],
     web: ['project_head=web', 'line_idle=○ web'],
     scratch: ['line_unknown=· scratch'],
