@@ -62,7 +62,7 @@ api
   └ api-docs
     ✓ π Pi
 web
-    ○ § Claude Code
+  ○ § Claude Code
 ```
 - In the Spaces panel each workspace line takes the colour of its most urgent agent (blocked, working, done, then the most recently active idle one).
 
