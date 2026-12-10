@@ -52,7 +52,18 @@ Each agent is one line: status mark, agent mark, name.
 - Each state is drawn into a token of its own, so the whole line takes that state's colour. The colours are your Herdr theme's own: red for blocked and yellow for working, as Herdr draws them, green for done, and its muted grey for unknown. Colours you set under `[theme.custom]` (as `#rrggbb`) win.
 - When you change `theme.name`, marshal rewrites its rows with the new theme's colours on its next redraw. With `auto_switch` on, or the `terminal` theme, marshal can't know the colours, so it uses fixed ones that reach 3:1 contrast on both light and dark backgrounds.
 - Idle lines fade in three steps by how long ago the agent last worked: the theme's secondary text colour under 15 minutes, then two steps of its greys, the second after 2 hours. With the fixed colours they step through bold, plain and dimmed instead. Herdr doesn't report when an agent went idle, so marshal notes it, in a file in the plugin state directory so it survives a restart. An agent that was already idle when marshal started is placed from its Claude Code transcript, or shown plain until marshal sees it work.
-- A project spanning several workspaces lists each workspace under its heading. A workspace that matches no project is its own group.
+- A project spanning several workspaces hangs each one off its heading on a tree, the way Herdr draws worktrees. The rail beside an agent takes that agent's colour, because Herdr separates two tokens on one row with ` · `. A workspace that matches no project is its own group.
+
+```
+api
+  ├ api
+  │ ◐ § Fix login
+  │ × Λ review
+  └ api-docs
+    ✓ π Pi
+web
+    ○ § Claude Code
+```
 - In the Spaces panel each workspace line takes the colour of its most urgent agent (blocked, working, done, then the most recently active idle one).
 
 Agent marks are plain characters, so no icon font is needed: `§` Claude Code, `Λ` Codex, `π` Pi, `✦` Gemini, `◇` OpenCode, `▷` Cursor, `⊙` Copilot, `&` Amp, `κ` Kimi, `δ` Devin, and `*` for any other agent. Override one, or hide it with `""`, in `marshal.json`, keyed by Herdr's agent id (`herdr server agent-manifests` lists them):
