@@ -89,13 +89,17 @@ export function sidebarRows(c: Colours | null) {
   ].join('\n');
 }
 
-// Herdr indents an entry's rows after its first by two columns (observed, not documented). A row that should sit
+// Herdr indents an entry's rows after its first by two columns
+// (https://github.com/herdrdev/herdr/blob/v0.9.5/src/client/shell/agent_sidebar.rs#L357). A row that should sit
 // deeper carries the rest itself, behind a zero-width space that stops Herdr trimming it.
 const HERDR_INDENT = 2;
-function indent(depth: number, firstRow: boolean) {
-  const columns = depth * 2 - (firstRow ? 0 : HERDR_INDENT);
-  return columns > 0 ? `​${' '.repeat(columns)}` : '';
+function indent(columns: number, firstRow: boolean) {
+  const pad = columns - (firstRow ? 0 : HERDR_INDENT);
+  return pad > 0 ? `​${' '.repeat(pad)}` : '';
 }
+// Where a project's tree hangs, and where its agents' marks start.
+const TREE = 2;
+const AGENT = TREE + 2;
 
 // An unnamed tab reports its number as its label.
 function name(pane: Pane, tab: Tab | undefined) {
@@ -117,10 +121,10 @@ const shade = (pane: Pane, look: Look): Shade => {
 // `""` in the user's map hides the mark.
 const agentMark = (agent: string, look: Look) => look.agents[agent] ?? AGENT_MARKS[agent] ?? OTHER_AGENT;
 
-function line(shade: Shade, text: string, look: Look, depth: number, firstRow: boolean, agent = '') {
+function line(shade: Shade, text: string, look: Look, prefix: string, agent = '') {
   const tokens: Tokens = {};
   for (const s of STATES) tokens[lineKey(s)] = null;
-  tokens[lineKey(shade)] = `${indent(depth, firstRow)}${mark(shade, look)} ${agent ? `${agent} ` : ''}${text}`;
+  tokens[lineKey(shade)] = `${prefix}${mark(shade, look)} ${agent ? `${agent} ` : ''}${text}`;
   return tokens;
 }
 
@@ -154,20 +158,24 @@ export function draw(rows: Row[], workspaces: Workspace[], tabs: Tab[], panes: P
       const worst = STATES.find((s) => own.includes(s)) ?? (herdr === 'idle' ? 'cool' : herdr);
       const head = group.project !== null && i === 0 ? group.project : null;
       const depth = group.project === null || row.nested ? 0 : 1;
-      const text = line(worst, row.label, look, depth, !head);
+      const text = line(worst, row.label, look, indent(depth * 2, !head));
       spaces.set(row.id, { ...blank(), project: row.project, project_head: head, ...text });
     });
 
-    // A project spanning several workspaces names each one under its heading. An unmatched workspace is its own group.
+    // A project spanning several workspaces hangs each one off its heading on a tree, the way Herdr draws worktrees.
+    // The rail is part of each agent's line, so it takes that line's colour: Herdr puts " · " between separate tokens.
+    // An unmatched workspace is its own group.
     const withAgents = group.rows.map((row) => ({ row, list: agentsIn(row.id) })).filter((g) => g.list.length);
     const nested = withAgents.length > 1;
     withAgents.forEach(({ row, list }, w) => {
+      const last = w === withAgents.length - 1;
       list.forEach((pane, i) => {
         const projectHead = w === 0 && i === 0 ? (group.project ?? row.label) : null;
-        const spaceHead = nested && i === 0 ? `${indent(1, !projectHead)}${row.label}` : null;
+        const spaceHead = nested && i === 0 ? `${indent(TREE, !projectHead)}${last ? '└' : '├'} ${row.label}` : null;
         const firstRow = !projectHead && !spaceHead;
+        const prefix = nested && !last ? `${indent(TREE, firstRow)}│ ` : indent(AGENT, firstRow);
         const agent = agentMark(pane.agent!, look);
-        const text = line(shade(pane, look), name(pane, tab.get(pane.tab_id)), look, nested ? 2 : 1, firstRow, agent);
+        const text = line(shade(pane, look), name(pane, tab.get(pane.tab_id)), look, prefix, agent);
         Object.assign(agents.get(pane.pane_id)!, { project_head: projectHead, space_head: spaceHead, ...text });
       });
     });

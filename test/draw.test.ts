@@ -44,15 +44,15 @@ const lines = (tokens: Map<string, Record<string, string | null>>) =>
     ]),
   );
 
-test('agents: one heading per project, a workspace heading only when it spans several', () => {
+test('agents: one heading per project, its workspaces on a tree only when it spans several', () => {
   assert.deepStrictEqual(lines(draw(rows, workspaces, tabs, panes, look).agents), {
-    p1: ['project_head=api', 'space_head=api', `line_working=${Z}  ◐ § Fix login`],
-    p2: [`line_blocked=${Z}    × Λ review`],
-    p3: [`space_head=${Z}  api-docs`, `line_done=${Z}  ✓ pi`],
-    p4: ['project_head=web', 'line_idle=○ § Claude Code'],
-    p5: [`line_unknown=${Z}  · * newcomer`],
+    p1: ['project_head=api', 'space_head=├ api', 'line_working=│ ◐ § Fix login'],
+    p2: [`line_blocked=${Z}  │ × Λ review`],
+    p3: [`space_head=${Z}  └ api-docs`, `line_done=${Z}  ✓ pi`],
+    p4: ['project_head=web', `line_idle=${Z}  ○ § Claude Code`],
+    p5: [`line_unknown=${Z}    · * newcomer`],
     shell: [],
-    p6: ['project_head=scratch', 'line_unknown=· G gemini'],
+    p6: ['project_head=scratch', `line_unknown=${Z}  · G gemini`],
   });
 });
 
@@ -84,8 +84,8 @@ test('idle agents shade by tier, and a workspace takes its warmest', () => {
     ...look,
     idle: (p) => tiers[p.pane_id as 'a' | 'b'],
   });
-  assert.deepStrictEqual(lines(agents).a, ['project_head=w', 'line_cold=○ § x']);
-  assert.deepStrictEqual(lines(agents).b, [`line_cool=${Z}  ○ § x`]);
+  assert.deepStrictEqual(lines(agents).a, ['project_head=w', `line_cold=${Z}  ○ § x`]);
+  assert.deepStrictEqual(lines(agents).b, [`line_cool=${Z}    ○ § x`]);
   assert.deepStrictEqual(lines(spaces).w, ['line_cool=○ w']);
 });
 
@@ -100,7 +100,7 @@ test('dots use one mark for working, blocked and done; the token carries the sta
     agents: {},
     idle: () => 'idle',
   });
-  assert.strictEqual(agents.get('p')!.line_blocked, '● § x');
+  assert.strictEqual(agents.get('p')!.line_blocked, `${Z}  ● § x`);
 });
 
 test('project tags reach every pane, and blank clears every key', () => {
