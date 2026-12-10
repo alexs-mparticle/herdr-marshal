@@ -35,22 +35,23 @@ The same two commands are the `preview` and `configure` plugin actions. Marshal 
 - `organize` never creates or closes anything.
 - `organize` also sorts the Agents panel by that order. This replaces Herdr's own Agents sort until you run `unconfigure`, or disable or unlink the plugin.
 
-These are the rows `configure` adds:
+These are the rows `configure` adds with Herdr's default theme, Catppuccin Mocha:
 
 ```toml
 [ui.sidebar.spaces]
-rows = [[{ token = "$project_head", bold = true }], [{ token = "$line_blocked", fg = "#c04a4a", bold = false, dim = false }, { token = "$line_working", fg = "#b07a10", bold = false, dim = false }, { token = "$line_done", fg = "#4c9a5a", bold = false, dim = false }, { token = "$line_idle", bold = true, dim = false }, { token = "$line_cool", bold = false, dim = false }, { token = "$line_cold", bold = false, dim = true }, { token = "$line_unknown", bold = false, dim = true }], ["branch", "git_status"]]
+rows = [[{ token = "$project_head", fg = "#cdd6f4", bold = true }], [{ token = "$line_blocked", fg = "#f38ba8", bold = false, dim = false }, { token = "$line_working", fg = "#f9e2af", bold = false, dim = false }, { token = "$line_done", fg = "#a6e3a1", bold = false, dim = false }, { token = "$line_idle", fg = "#a6adc8", bold = false, dim = false }, { token = "$line_cool", fg = "#7f849c", bold = false, dim = false }, { token = "$line_cold", fg = "#6c7086", bold = false, dim = false }, { token = "$line_unknown", fg = "#6c7086", bold = false, dim = false }], ["branch", "git_status"]]
 
 [ui.sidebar.agents]
-rows = [[{ token = "$project_head", bold = true }], ["$space_head"], [{ token = "$line_blocked", fg = "#c04a4a", bold = false, dim = false }, { token = "$line_working", fg = "#b07a10", bold = false, dim = false }, { token = "$line_done", fg = "#4c9a5a", bold = false, dim = false }, { token = "$line_idle", bold = true, dim = false }, { token = "$line_cool", bold = false, dim = false }, { token = "$line_cold", bold = false, dim = true }, { token = "$line_unknown", bold = false, dim = true }]]
+rows = [[{ token = "$project_head", fg = "#cdd6f4", bold = true }], [{ token = "$space_head", fg = "#a6adc8", bold = false, dim = false }], [{ token = "$line_blocked", fg = "#f38ba8", bold = false, dim = false }, { token = "$line_working", fg = "#f9e2af", bold = false, dim = false }, { token = "$line_done", fg = "#a6e3a1", bold = false, dim = false }, { token = "$line_idle", fg = "#a6adc8", bold = false, dim = false }, { token = "$line_cool", fg = "#7f849c", bold = false, dim = false }, { token = "$line_cold", fg = "#6c7086", bold = false, dim = false }, { token = "$line_unknown", fg = "#6c7086", bold = false, dim = false }]]
 ```
 
 Each agent is one line: status mark, agent mark, name.
 
 - The status marks are Herdr's own, and follow its `status_indicators` setting (`dots` or `symbols`).
 - The name is the tab's name, or the agent's terminal title when the tab has only a number, or the agent's name.
-- Each state is drawn into a token of its own, so the whole line takes that state's colour: red for blocked, amber for working, green for done. Each reaches 3:1 contrast on both light and dark backgrounds. Unknown lines are dimmed.
-- Idle lines keep the colour Herdr gives custom tokens, which follows your theme, and fade in three steps by how long ago the agent last worked: bold under 15 minutes, plain up to 2 hours, then dimmed. Herdr doesn't report when an agent went idle, so marshal notes it, in a file in the plugin state directory so it survives a restart. An agent that was already idle when marshal started is placed from its Claude Code transcript, or shown plain until marshal sees it work.
+- Each state is drawn into a token of its own, so the whole line takes that state's colour. The colours are your Herdr theme's own: red for blocked and yellow for working, as Herdr draws them, green for done, and its muted grey for unknown. Colours you set under `[theme.custom]` (as `#rrggbb`) win.
+- When you change `theme.name`, marshal rewrites its rows with the new theme's colours on its next redraw. With `auto_switch` on, or the `terminal` theme, marshal can't know the colours, so it uses fixed ones that reach 3:1 contrast on both light and dark backgrounds.
+- Idle lines fade in three steps by how long ago the agent last worked: the theme's secondary text colour under 15 minutes, then two steps of its greys, the second after 2 hours. With the fixed colours they step through bold, plain and dimmed instead. Herdr doesn't report when an agent went idle, so marshal notes it, in a file in the plugin state directory so it survives a restart. An agent that was already idle when marshal started is placed from its Claude Code transcript, or shown plain until marshal sees it work.
 - A project spanning several workspaces lists each workspace under its heading. A workspace that matches no project is its own group.
 - In the Spaces panel each workspace line takes the colour of its most urgent agent (blocked, working, done, then the most recently active idle one).
 

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { addBlock, configured, indicators, removeBlock } from '../lib/config.ts';
+import { addBlock, colours, configured, indicators, removeBlock, replaceRows } from '../lib/config.ts';
 import { blank, draw, drawn, sidebarRows, statusMark, type Tokens } from '../lib/draw.ts';
 import { call, subscribe, type Pane, type Tab, type Workspace } from '../lib/herdr.ts';
 import { claudeTranscript, lastTimestamp, remember, tier, type Memory } from '../lib/idle.ts';
@@ -112,7 +112,7 @@ async function reset() {
 
 async function configure(file?: string) {
   const current = readHerdrConfig();
-  const next = addBlock(current ?? '', sidebarRows());
+  const next = addBlock(current ?? '', sidebarRows(colours(current ?? '')));
   if (next !== current) await writeHerdrConfig(next, current);
   await organize(file ?? configFile());
   await setView();
@@ -300,6 +300,16 @@ async function pick(file: string) {
 
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
 
+// Marshal's rows carry the theme's colours, so a theme change in config.toml rewrites them.
+async function followTheme() {
+  const current = readHerdrConfig();
+  if (current === null || !configured(current)) return;
+  const next = replaceRows(current, sidebarRows(colours(current)));
+  if (next === current) return;
+  await writeHerdrConfig(next, current);
+  log('rows recoloured for the theme');
+}
+
 async function runWatch(file: string) {
   const lock = lockFile();
   if (!acquire(lock)) return;
@@ -309,6 +319,7 @@ async function runWatch(file: string) {
   await setView(log);
   await watch({
     async refresh() {
+      await followTheme().catch((error: Error) => log(`theme not followed: ${error.message}`));
       const { panes, changes } = await organize(file, { print: false });
       if (changes) log(`${changes} change${changes === 1 ? '' : 's'}`);
       return panes.map((pane) => pane.pane_id);

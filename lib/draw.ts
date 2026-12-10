@@ -3,6 +3,7 @@
 import type { Pane, Status, Tab, Workspace } from './herdr.ts';
 import type { Tier } from './idle.ts';
 import type { Row } from './plan.ts';
+import type { Colours } from './themes.ts';
 
 export type Indicators = 'dots' | 'symbols';
 export type Tokens = Record<string, string | null>;
@@ -18,18 +19,34 @@ const MARKS: Record<Indicators, Record<Status, string>> = {
   symbols: { blocked: '×', working: '◐', done: '✓', idle: '○', unknown: '·' },
 };
 
-// Every colour reaches 3:1 contrast on both Catppuccin Latte (#eff1f5) and Mocha (#1e1e2e). Idle tiers keep the
-// colour Herdr gives custom tokens, which follows the theme but is already its muted one, so they step down through
-// bold, plain and dim. Fields are explicit because an omitted one keeps whatever Herdr styles that row with.
-const STYLES: Record<Shade, string> = {
-  blocked: 'fg = "#c04a4a", bold = false, dim = false',
-  working: 'fg = "#b07a10", bold = false, dim = false',
-  done: 'fg = "#4c9a5a", bold = false, dim = false',
-  idle: 'bold = true, dim = false',
-  cool: 'bold = false, dim = false',
-  cold: 'bold = false, dim = true',
-  unknown: 'bold = false, dim = true',
-};
+// With a known theme, blocked and working take the colours Herdr gives them
+// (https://github.com/herdrdev/herdr/blob/v0.9.5/src/client/shell.rs#L225-L237). Done takes the theme's green
+// rather than Herdr's teal, and idle tiers step down from its secondary text colour, so only the states stand out
+// against the headings. Without one, every colour reaches 3:1 contrast on both Catppuccin Latte (#eff1f5) and Mocha
+// (#1e1e2e), and idle tiers keep the muted colour Herdr gives custom tokens, stepping down through bold, plain and
+// dim. Fields are explicit because an omitted one keeps whatever Herdr styles that row with.
+function styles(c: Colours | null): Record<Shade, string> {
+  const fg = (colour: string) => `fg = "${colour}", bold = false, dim = false`;
+  if (c)
+    return {
+      blocked: fg(c.red),
+      working: fg(c.yellow),
+      done: fg(c.green),
+      idle: fg(c.subtext0),
+      cool: fg(c.overlay1),
+      cold: fg(c.overlay0),
+      unknown: fg(c.overlay0),
+    };
+  return {
+    blocked: fg('#c04a4a'),
+    working: fg('#b07a10'),
+    done: fg('#4c9a5a'),
+    idle: 'bold = true, dim = false',
+    cool: 'bold = false, dim = false',
+    cold: 'bold = false, dim = true',
+    unknown: 'bold = false, dim = true',
+  };
+}
 
 // Plain characters, so no icon font is needed. Keys are Herdr's agent ids (`herdr server agent-manifests`).
 const AGENT_MARKS: Record<string, string> = {
@@ -58,15 +75,17 @@ const mark = (shade: Shade, look: Look) => MARKS[look.indicators][shade === 'coo
 
 // The rows marshal draws into. A row of line tokens shows the one that has a value, without separators, because
 // Herdr drops missing values along with theirs.
-export function sidebarRows() {
-  const head = '{ token = "$project_head", bold = true }';
-  const line = STATES.map((s) => `{ token = "$${lineKey(s)}", ${STYLES[s]} }`).join(', ');
+export function sidebarRows(c: Colours | null) {
+  const head = `{ token = "$project_head", ${c ? `fg = "${c.text}", ` : ''}bold = true }`;
+  const space = c ? `{ token = "$space_head", fg = "${c.subtext0}", bold = false, dim = false }` : '"$space_head"';
+  const look = styles(c);
+  const line = STATES.map((s) => `{ token = "$${lineKey(s)}", ${look[s]} }`).join(', ');
   return [
     '[ui.sidebar.spaces]',
     `rows = [[${head}], [${line}], ["branch", "git_status"]]`,
     '',
     '[ui.sidebar.agents]',
-    `rows = [[${head}], ["$space_head"], [${line}]]`,
+    `rows = [[${head}], [${space}], [${line}]]`,
   ].join('\n');
 }
 

@@ -2,6 +2,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import test from 'node:test';
 
+import { colours } from '../lib/config.ts';
 import { blank, draw, drawn, sidebarRows } from '../lib/draw.ts';
 import type { Pane, Status, Tab, Workspace } from '../lib/herdr.ts';
 import type { Row } from '../lib/plan.ts';
@@ -112,5 +113,5 @@ test('project tags reach every pane, and blank clears every key', () => {
 
 test('the README shows the rows marshal draws into', () => {
   const readme = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-  assert.ok(readme.includes(sidebarRows()));
+  assert.ok(readme.includes(sidebarRows(colours(""))));
 });
