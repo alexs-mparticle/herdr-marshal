@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import * as arrangeUi from '../lib/arrange.ts';
 import { addBlock, colours, configured, indicators, removeBlock, replaceRows } from '../lib/config.ts';
 import { blank, draw, drawn, sidebarRows, statusMark, type Tokens } from '../lib/draw.ts';
 import { call, subscribe, type Pane, type Tab, type Workspace } from '../lib/herdr.ts';
@@ -15,7 +16,8 @@ import { describe, missing } from '../lib/up.ts';
 import { acquire, holder, lockFile, release, stateFile, unchanged, watch } from '../lib/watch.ts';
 
 const USAGE = [
-  'usage: marshal.ts configure | unconfigure | organize [--dry-run] | up <project> [--dry-run] | pick [--open] | watch',
+  'usage: marshal.ts configure | unconfigure | organize [--dry-run] | up <project> [--dry-run] | pick [--open]',
+  '                  | arrange [--open] | watch',
   '                  | start [--if-drawn | --if-configured]',
   '                  | stop | restart | reset       (all but stop and reset take --config <file>)',
 ].join('\n');
@@ -298,6 +300,44 @@ async function pick(file: string) {
   if (target) await call('workspace.focus', { workspace_id: target });
 }
 
+// Runs inside the popup, which closes when this exits. The watcher redraws once marshal.json is saved.
+async function arrange(file: string) {
+  const { stdin, stdout } = process;
+  if (!stdin.isTTY) throw new Error('arrange draws in a terminal; the arrange action opens it in a popup');
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const config = readConfig(raw);
+  const { workspaces, panes } = await snapshot();
+  let state = arrangeUi.start(arrangeUi.groupsFrom(config.projects, plan(config.projects, workspaces, panes).rows));
+  const paint = () => stdout.write(arrangeUi.render(state, stdout.rows ?? 24, stdout.columns ?? 60));
+
+  stdin.setRawMode(true);
+  stdin.setEncoding('utf8');
+  stdout.write('\x1b[?25l');
+  paint();
+  const saved = await new Promise<{ projects: Project[]; order: string[] } | null>((resolve) => {
+    stdin.on('data', (input: string) => {
+      for (const key of arrangeUi.splitKeys(input)) {
+        const next = arrangeUi.press(state, key);
+        if (next === 'cancel') return resolve(null);
+        if (next === 'save') {
+          const result = arrangeUi.save(state, workspaces, panes);
+          if ('order' in result) return resolve(result);
+          state = { ...state, message: result.error };
+        } else state = next;
+      }
+      paint();
+    });
+  });
+  stdin.setRawMode(false);
+  stdin.pause();
+  stdout.write('\x1b[?25h');
+  if (!saved) return;
+  await call('workspace.move_block', { workspace_ids: saved.order });
+  const draft = `${file}.marshal-draft`;
+  fs.writeFileSync(draft, `${JSON.stringify({ ...raw, projects: saved.projects }, null, 2)}\n`);
+  fs.renameSync(draft, file);
+}
+
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
 
 // Marshal's rows carry the theme's colours, so a theme change in config.toml rewrites them.
@@ -369,7 +409,7 @@ async function main(args: string[]) {
   while (rest.length) {
     const flag = rest.shift();
     if (flag === '--dry-run' && command === 'organize') dryRun = true;
-    else if (flag === '--open' && command === 'pick') open = true;
+    else if (flag === '--open' && (command === 'pick' || command === 'arrange')) open = true;
     else if (flag === '--dry-run' && command === 'up') dryRun = true;
     else if (command === 'up' && name === undefined && flag && !flag.startsWith('-')) name = flag;
     else if (flag === '--if-drawn' && command === 'start' && when === 'always') when = 'drawn';
@@ -381,6 +421,8 @@ async function main(args: string[]) {
   if (command === 'configure') return configure(file);
   if (command === 'pick' && open) return call('plugin.pane.open', { plugin_id: PLUGIN, entrypoint: 'picker', focus: true });
   if (command === 'pick') return pick(file ?? configFile());
+  if (command === 'arrange' && open) return call('plugin.pane.open', { plugin_id: PLUGIN, entrypoint: 'arranger', focus: true });
+  if (command === 'arrange') return arrange(file ?? configFile());
   if (command === 'up') {
     if (!name) throw new Error(USAGE);
     return up(findProject(file ?? configFile(), name), { dryRun });

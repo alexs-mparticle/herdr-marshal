@@ -24,6 +24,12 @@ description = "Open a list of projects and focus the one you choose."
 command = ["node", "--experimental-strip-types", "bin/marshal.ts", "pick", "--open"]
 
 [[actions]]
+id = "arrange"
+title = "Marshal: arrange projects"
+description = "Open a list of projects and workspaces to reorder, group, split and rename them."
+command = ["node", "--experimental-strip-types", "bin/marshal.ts", "arrange", "--open"]
+
+[[actions]]
 id = "preview"
 title = "Marshal: preview project order"
 description = "Print what organize would change. Changes nothing."
@@ -54,6 +60,14 @@ placement = "popup"
 width = 60
 height = 20
 command = ["node", "--experimental-strip-types", "bin/marshal.ts", "pick"]
+
+[[panes]]
+id = "arranger"
+title = "Marshal: arrange"
+placement = "popup"
+width = 70
+height = 30
+command = ["node", "--experimental-strip-types", "bin/marshal.ts", "arrange"]
 
 # The flag is needed before Node 22.18, and Herdr may run an older Node than your shell does.
 # Tags die with the server, so each server start begins a new watcher, which redraws them, unless unconfigure ran.
