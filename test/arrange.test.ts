@@ -13,7 +13,7 @@ const projects: Project[] = [
   { name: 'web', root: '/code/web' },
 ];
 
-const open = (list = projects) => start(groupsFrom(list, plan(list, workspaces, panes).rows));
+const open = (list = projects) => start(groupsFrom(list, plan(list, workspaces, panes).rows), workspaces, panes);
 const keys = (state: ArrangeState, ...inputs: string[]) =>
   inputs.reduce((s, input) => {
     const next = press(s, input);
@@ -23,7 +23,7 @@ const keys = (state: ArrangeState, ...inputs: string[]) =>
 const shown = (state: ArrangeState) =>
   lines(state.groups).map(({ group, member }) => (member === null ? state.groups[group].name : `  ${state.groups[group].members[member].label}`));
 const saved = (state: ArrangeState) => {
-  const result = save(state, workspaces, panes);
+  const result = save(state);
   assert.ok('order' in result, 'error' in result ? result.error : '');
   return result;
 };
@@ -74,7 +74,7 @@ test('renaming, and what is refused', () => {
 
   const patterned = [{ name: 'api', labels: ['api*'] }, projects[1]];
   const split = keys(open(patterned), 'j', 'j', 'u');
-  const result = save(split, workspaces, panes);
+  const result = save(split);
   assert.ok('error' in result && /api still matches it by a pattern/.test(result.error));
 });
 
@@ -90,4 +90,44 @@ test('esc twice discards changes; enter saves only when something changed', () =
 
 test('a read holding several keys is split into them', () => {
   assert.deepStrictEqual(splitKeys('jjK\x1b[1;2A\x1b\x1b[B\x1bOAg\x1b'), ['j', 'j', 'K', '\x1b[1;2A', '\x1b\x1b[B', '\x1bOA', 'g', '\x1b']);
+});
+
+test('a new project goes above the selection and takes the workspaces joined to it', () => {
+  const state = keys(open(), 'j', 'j', 'j', 'j', 'n', 'misc', '\r', 'j', 'g');
+  assert.deepStrictEqual(shown(state), ['api', '  api', '  api-docs', 'web', 'misc', '  scratch', 'notes']);
+  assert.deepStrictEqual(saved(state).projects[2], { name: 'misc', labels: ['scratch'] });
+  assert.match(keys(open(), 'n', 'web', '\r').message, /already a project named web/);
+  const empty = save(keys(open(), 'n', 'empty', '\r'));
+  assert.ok('error' in empty && /empty: needs a "root" or "labels"/.test(empty.error));
+});
+
+test('deleting a project leaves its workspaces on their own, where it was', () => {
+  const state = keys(open(), 'd');
+  assert.deepStrictEqual(shown(state), ['api', 'api-docs', 'web', 'scratch', 'notes']);
+  assert.deepStrictEqual(saved(state).projects, [
+    { name: 'api', labels: ['api'] },
+    { name: 'api-docs', labels: ['api-docs'] },
+    projects[1],
+  ]);
+  assert.match(keys(open(), 'j', 'j', 'j', 'j', 'd').message, /scratch isn't a project/);
+});
+
+test('labels decide which workspaces a project holds, as soon as they change', () => {
+  const narrowed = keys(open(), 'l', '\x7f'.repeat(20), 'api', '\r');
+  assert.deepStrictEqual(shown(narrowed), ['api', 'api-docs', 'web', 'scratch', 'notes']);
+  assert.match(narrowed.message, /api now matches 1 open \(0 in, 1 out\)/);
+
+  const widened = keys(open(), 'j', 'j', 'j', 'l', 'scr*, n*', '\r');
+  assert.deepStrictEqual(shown(widened), ['api', '  api', '  api-docs', 'web', '  web', '  scratch', '  notes']);
+  assert.deepStrictEqual(saved(widened).projects[1], { name: 'web', root: '/code/web', labels: ['scr*', 'n*'] });
+
+  assert.match(keys(open(), 'j', 'j', 'j', 'l', '\r').message, /web matches the same workspaces/);
+  assert.match(keys(open(), 'l', '\x7f'.repeat(20), '\r').message, /api needs a label or a folder; delete it with d/);
+});
+
+test('a folder moves in the workspaces with panes under it', () => {
+  const state = keys(open(), 'f', '/code/web', '\r');
+  assert.deepStrictEqual(shown(state), ['api', '  api', '  api-docs', '  web', 'web', 'scratch', 'notes']);
+  assert.deepStrictEqual(saved(state).projects[0], { name: 'api', root: '/code/web', labels: ['api', 'api-docs'] });
+  assert.match(keys(open(), 'f', 'code', '\r').message, /a folder starts with \/ or ~/);
 });

@@ -307,7 +307,7 @@ async function arrange(file: string) {
   const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
   const config = readConfig(raw);
   const { workspaces, panes } = await snapshot();
-  let state = arrangeUi.start(arrangeUi.groupsFrom(config.projects, plan(config.projects, workspaces, panes).rows));
+  let state = arrangeUi.start(arrangeUi.groupsFrom(config.projects, plan(config.projects, workspaces, panes).rows), workspaces, panes);
   const paint = () => stdout.write(arrangeUi.render(state, stdout.rows ?? 24, stdout.columns ?? 60));
 
   stdin.setRawMode(true);
@@ -320,7 +320,7 @@ async function arrange(file: string) {
         const next = arrangeUi.press(state, key);
         if (next === 'cancel') return resolve(null);
         if (next === 'save') {
-          const result = arrangeUi.save(state, workspaces, panes);
+          const result = arrangeUi.save(state);
           if ('order' in result) return resolve(result);
           state = { ...state, message: result.error };
         } else state = next;
@@ -335,6 +335,7 @@ async function arrange(file: string) {
   await call('workspace.move_block', { workspace_ids: saved.order });
   const draft = `${file}.marshal-draft`;
   fs.writeFileSync(draft, `${JSON.stringify({ ...raw, projects: saved.projects }, null, 2)}\n`);
+  fs.copyFileSync(file, `${file}.marshal-backup`);
   fs.renameSync(draft, file);
 }
 
