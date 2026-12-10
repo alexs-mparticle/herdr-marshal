@@ -100,6 +100,17 @@ command = "asap.herdr-marshal.pick"
 description = "go to a project"
 ```
 
+The `arrange` action (`Marshal: arrange projects`) opens a popup for changing the order and grouping without editing `marshal.json` by hand:
+
+- ↑↓ (or j/k) selects a project or a workspace inside one.
+- Shift+↑↓ (or J/K) moves the selected project, or the workspace within its project.
+- `g` joins the selection to the project above: a whole project when its name is selected, or one workspace.
+- `u` splits a workspace out of its project, just below it.
+- `r` renames the selected project.
+- Enter saves, esc cancels; with unsaved changes, esc asks twice.
+
+Saving moves the workspaces in Herdr and rewrites the `projects` in `marshal.json`, keeping everything else in the file. A workspace that joins a project is added to it by name. One that leaves takes its name out of the project's `labels`; if the project still matches it by a `*` pattern or its `root`, saving stops and says so. A project with a `root` or an `up` list can't be joined to another from here, and a workspace that matches nothing stays out of `marshal.json` as long as only other such workspaces come after it. To open it with a key, bind `asap.herdr-marshal.arrange` the same way.
+
 With the plugin linked, a background process (`marshal.ts watch`) keeps the lines current. `configure` and `organize` start it, so does the startup hook while marshal's rows are in `config.toml`, and the `restart` action restarts it after an update. It sleeps until Herdr reports a change to a workspace, tab, pane or agent status, wakes once a minute regardless (which is when a changed terminal title shows), and writes only the tokens whose values changed. It rereads `marshal.json` on every pass and exits when the Herdr server stops. One runs per Herdr server; its log is next to its lock file in the plugin state directory.
 
 Measured on macOS with Node 24: 0.03% CPU and 51 MB of memory while idle. A redraw reads the workspace, tab and pane lists; reading the workspace and pane lists took about 0.2 s on a 47-pane session with other plugins attached.
