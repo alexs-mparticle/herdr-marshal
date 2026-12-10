@@ -115,3 +115,9 @@ test('the README shows the rows marshal draws into', () => {
   const readme = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8');
   assert.ok(readme.includes(sidebarRows(colours(""))));
 });
+
+test('with a theme, only the oldest idle tier is dimmed', () => {
+  const rows = sidebarRows(colours(''));
+  assert.match(rows, /"\$line_cold", fg = "#6c7086", bold = false, dim = true/);
+  assert.match(rows, /"\$line_cool", fg = "#7f849c", bold = false, dim = false/);
+});
