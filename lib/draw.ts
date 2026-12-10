@@ -97,9 +97,9 @@ function indent(columns: number, firstRow: boolean) {
   const pad = columns - (firstRow ? 0 : HERDR_INDENT);
   return pad > 0 ? `​${' '.repeat(pad)}` : '';
 }
-// Where a project's tree hangs, and where its agents' marks start.
+// A project's agents start where its tree hangs, or past the tree when it has one.
 const TREE = 2;
-const AGENT = TREE + 2;
+const PAST_TREE = TREE + 2;
 
 // An unnamed tab reports its number as its label.
 function name(pane: Pane, tab: Tab | undefined) {
@@ -173,7 +173,8 @@ export function draw(rows: Row[], workspaces: Workspace[], tabs: Tab[], panes: P
         const projectHead = w === 0 && i === 0 ? (group.project ?? row.label) : null;
         const spaceHead = nested && i === 0 ? `${indent(TREE, !projectHead)}${last ? '└' : '├'} ${row.label}` : null;
         const firstRow = !projectHead && !spaceHead;
-        const prefix = nested && !last ? `${indent(TREE, firstRow)}│ ` : indent(AGENT, firstRow);
+        const rail = nested && !last;
+        const prefix = rail ? `${indent(TREE, firstRow)}│ ` : indent(nested ? PAST_TREE : TREE, firstRow);
         const agent = agentMark(pane.agent!, look);
         const text = line(shade(pane, look), name(pane, tab.get(pane.tab_id)), look, prefix, agent);
         Object.assign(agents.get(pane.pane_id)!, { project_head: projectHead, space_head: spaceHead, ...text });
