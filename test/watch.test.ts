@@ -80,3 +80,42 @@ test('watch coalesces events and resubscribes only when panes change', async () 
   end(new Error('connect ENOENT /tmp/herdr.sock'));
   await finished;
 });
+
+test('saving a watched file redraws, even when the editor renames over it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'marshal-watch-'));
+  const file = path.join(dir, 'marshal.json');
+  fs.writeFileSync(file, '{}');
+  let refreshes = 0;
+  let end: (error: Error) => void = () => {};
+  const finished = watch({
+    async refresh() {
+      refreshes++;
+      return [];
+    },
+    subscribe(_, __, onEnd) {
+      end = onEnd;
+      return { close() {} };
+    },
+    log() {},
+    files: [file],
+    debounceMs: 5,
+  });
+  try {
+    // macOS can report the write that made the file just after the watch starts.
+    await tick(300);
+    const before = refreshes;
+    fs.writeFileSync(`${file}.tmp`, '{"projects": []}');
+    fs.renameSync(`${file}.tmp`, file);
+    await tick(300);
+    assert.ok(refreshes > before);
+
+    const after = refreshes;
+    fs.writeFileSync(path.join(dir, 'other.json'), '{}');
+    await tick(300);
+    assert.equal(refreshes, after);
+  } finally {
+    end(new Error('connect ENOENT /tmp/herdr.sock'));
+    await finished;
+    fs.rmSync(dir, { recursive: true });
+  }
+});
