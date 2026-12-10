@@ -39,10 +39,10 @@ These are the rows `configure` adds with Herdr's default theme, Catppuccin Mocha
 
 ```toml
 [ui.sidebar.spaces]
-rows = [[{ token = "$project_head", fg = "#cdd6f4", bold = true }], [{ token = "$line_blocked", fg = "#f38ba8", bold = false, dim = false }, { token = "$line_working", fg = "#f9e2af", bold = false, dim = false }, { token = "$line_done", fg = "#a6e3a1", bold = false, dim = false }, { token = "$line_idle", fg = "#a6adc8", bold = false, dim = false }, { token = "$line_cool", fg = "#7f849c", bold = false, dim = false }, { token = "$line_cold", fg = "#6c7086", bold = false, dim = false }, { token = "$line_unknown", fg = "#6c7086", bold = false, dim = false }], ["branch", "git_status"]]
+rows = [[{ token = "$project_head", fg = "#cdd6f4", bold = true }, { token = "$count_blocked", fg = "#f38ba8", bold = false, dim = false }, { token = "$count_working", fg = "#f9e2af", bold = false, dim = false }, { token = "$count_done", fg = "#a6e3a1", bold = false, dim = false }], [{ token = "$line_blocked", fg = "#f38ba8", bold = false, dim = false }, { token = "$line_working", fg = "#f9e2af", bold = false, dim = false }, { token = "$line_done", fg = "#a6e3a1", bold = false, dim = false }, { token = "$line_idle", fg = "#a6adc8", bold = false, dim = false }, { token = "$line_cool", fg = "#7f849c", bold = false, dim = false }, { token = "$line_cold", fg = "#6c7086", bold = false, dim = false }, { token = "$line_unknown", fg = "#6c7086", bold = false, dim = false }], ["branch", "git_status"]]
 
 [ui.sidebar.agents]
-rows = [[{ token = "$project_head", fg = "#cdd6f4", bold = true }], [{ token = "$space_head", fg = "#a6adc8", bold = false, dim = false }], [{ token = "$line_blocked", fg = "#f38ba8", bold = false, dim = false }, { token = "$line_working", fg = "#f9e2af", bold = false, dim = false }, { token = "$line_done", fg = "#a6e3a1", bold = false, dim = false }, { token = "$line_idle", fg = "#a6adc8", bold = false, dim = false }, { token = "$line_cool", fg = "#7f849c", bold = false, dim = false }, { token = "$line_cold", fg = "#6c7086", bold = false, dim = false }, { token = "$line_unknown", fg = "#6c7086", bold = false, dim = false }]]
+rows = [[{ token = "$project_head", fg = "#cdd6f4", bold = true }, { token = "$count_blocked", fg = "#f38ba8", bold = false, dim = false }, { token = "$count_working", fg = "#f9e2af", bold = false, dim = false }, { token = "$count_done", fg = "#a6e3a1", bold = false, dim = false }], [{ token = "$space_head", fg = "#a6adc8", bold = false, dim = false }], [{ token = "$line_blocked", fg = "#f38ba8", bold = false, dim = false }, { token = "$line_working", fg = "#f9e2af", bold = false, dim = false }, { token = "$line_done", fg = "#a6e3a1", bold = false, dim = false }, { token = "$line_idle", fg = "#a6adc8", bold = false, dim = false }, { token = "$line_cool", fg = "#7f849c", bold = false, dim = false }, { token = "$line_cold", fg = "#6c7086", bold = false, dim = false }, { token = "$line_unknown", fg = "#6c7086", bold = false, dim = false }]]
 ```
 
 Each agent is one line: status mark, agent mark, name.
@@ -55,7 +55,7 @@ Each agent is one line: status mark, agent mark, name.
 - A project spanning several workspaces hangs each one off its heading on a tree, the way Herdr draws worktrees. The rail beside an agent takes that agent's colour, because Herdr separates two tokens on one row with ` · `. A workspace that matches no project is its own group.
 
 ```
-api
+api · × 1 · ◐ 1 · ✓ 1
   ├ api
   │ ◐ § Fix login
   │ × Λ review
@@ -64,6 +64,7 @@ api
 web
   ○ § Claude Code
 ```
+- Each project heading counts its blocked, working and done agents, each count in that state's colour and left out when it is zero. Herdr puts ` · ` between them.
 - In the Spaces panel each workspace line takes the colour of its most urgent agent (blocked, working, done, then the most recently active idle one).
 
 Agent marks are plain characters, so no icon font is needed: `§` Claude Code, `Λ` Codex, `π` Pi, `✦` Gemini, `◇` OpenCode, `▷` Cursor, `⊙` Copilot, `&` Amp, `κ` Kimi, `δ` Devin, and `*` for any other agent. Override one, or hide it with `""`, in `marshal.json`, keyed by Herdr's agent id (`herdr server agent-manifests` lists them):
